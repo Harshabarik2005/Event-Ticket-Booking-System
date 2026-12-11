@@ -347,3 +347,45 @@ test('B3: event search rejects reversed and malformed ranges with useful errors'
     assert.match((await result.json()).error, message);
   }
 });
+
+function book(token, eventId, body) {
+  return eventRequest('POST', '/' + eventId + '/book', token, body);
+}
+
+async function readInventory(eventId) {
+  const { rows: [event] } = await database.pool.query('SELECT seats_available FROM events WHERE id = $1', [eventId]);
+  return event.seats_available;
+}
+
+async function readBookings(eventId) {
+  const { rows } = await database.pool.query('SELECT * FROM bookings WHERE event_id = $1', [eventId]);
+  return rows;
+}
+
+test('T1: booking stores the buyer, quantity, total and timestamp and decrements inventory', async () => {
+  const admin = await signInAsAdmin('reserve-admin@example.org');
+  const email = 'reserve-buyer@example.org';
+  const buyer = await signInAs(email);
+  const event = await publish(admin, eventDetails('BOOK-VALID', { seatsAvailable: 3, ticketPrice: 295.75 }));
+  const { rows: [account] } = await database.pool.query('SELECT id FROM users WHERE email = $1', [email]);
+  const response = await book(buyer, event.id, { tickets: 2, userId: '00000000-0000-0000-0000-000000000000' });
+  assert.equal(response.status, 201);
+  const receipt = await response.json();
+  assert.match(receipt.id, /^[a-f\d-]{36}$/);
+  assert.ok(Number.isFinite(Date.parse(receipt.bookedAt)));
+  assert.deepEqual(receipt, {
+    id: receipt.id, userId: account.id, eventId: event.id, tickets: 2,
+    totalPrice: '591.50', bookedAt: receipt.bookedAt, status: 'confirmed', seatsAvailable: 1,
+  });
+  assert.equal(await readInventory(event.id), 1);
+  const bookings = await readBookings(event.id);
+  assert.equal(bookings.length, 1);
+  const [stored] = bookings;
+  assert.equal(stored.id, receipt.id);
+  assert.equal(stored.user_id, account.id);
+  assert.equal(stored.tickets, 2);
+  assert.equal(stored.unit_price_minor, 29575);
+  assert.equal(stored.total_price_minor, '59150');
+  assert.equal(stored.booked_at.toISOString(), receipt.bookedAt);
+  assert.equal(stored.status, 'confirmed');
+});
