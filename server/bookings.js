@@ -11,13 +11,15 @@ export async function bookTickets(pool, eventId, userId, tickets) {
   }
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const { rows: [event] } = await client.query(
-      `SELECT ticket_price_minor, seats_available, starts_at <= clock_timestamp() AS started
-       FROM events WHERE id = $1`, [eventId],
+      'SELECT ticket_price_minor, seats_available FROM events WHERE id = $1 FOR UPDATE', [eventId],
     );
     if (!event) throw new BookingError(404, 'Event not found.');
-    if (event.started) throw new BookingError(409, 'This event has already started.');
+    const { rows: [{ started }] } = await client.query(
+      'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [eventId],
+    );
+    if (started) throw new BookingError(409, 'This event has already started.');
     if (event.seats_available === null || event.ticket_price_minor === null) {
       throw new BookingError(409, 'Ticket booking is unavailable for this event.');
     }
