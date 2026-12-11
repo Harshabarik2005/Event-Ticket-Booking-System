@@ -330,3 +330,18 @@ test('B2: upcoming search combines text, UTC date, and inclusive price filters',
   assert.ok(oneSided.some(event => event.code === 'FILTER-DATE'));
   assert.ok(!oneSided.some(event => event.id === match.id));
 });
+
+test('B3: event search rejects reversed and malformed ranges with useful errors', async () => {
+  const token = await signInAs('range-visitor@example.org');
+  for (const [filters, message] of [
+    [{ fromDate: '2030-02-02', toDate: '2030-02-01' }, /date/i],
+    [{ minPrice: '120', maxPrice: '119.99' }, /price/i],
+    [{ fromDate: '2030-02-30' }, /date/i],
+    [{ minPrice: '2.125' }, /price/i],
+    [{ maxPrice: '-1' }, /price/i],
+  ]) {
+    const result = await searchEvents(token, filters);
+    assert.equal(result.status, 400);
+    assert.match((await result.json()).error, message);
+  }
+});
