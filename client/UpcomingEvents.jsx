@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
 import { EventEditor } from './EventEditor.jsx';
+import { EventFilters } from './EventFilters.jsx';
 
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
@@ -40,6 +41,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   const [notice, setNotice] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [filters, setFilters] = useState(() => new URLSearchParams());
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -53,16 +55,22 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    authorizedRequest(token, '/api/events', { signal: controller.signal }).then(setEvents).catch(error => {
+    setEvents(null);
+    const path = filters.size ? '/api/events/search?' + filters.toString() : '/api/events';
+    authorizedRequest(token, path, { signal: controller.signal }).then(events => {
+      if (!controller.signal.aborted) setEvents(events);
+    }).catch(error => {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) {
         onSessionExpired();
         return;
       }
-      setError('Could not load events. Try refreshing the page.');
+      setError(error instanceof ApiError && error.status === 400
+        ? error.message
+        : 'Could not load events. Try refreshing the page.');
     });
     return () => controller.abort();
-  }, [token, onSessionExpired, revision]);
+  }, [token, onSessionExpired, revision, filters]);
 
   function saved(message) {
     setEditor(null);
@@ -102,11 +110,14 @@ export function UpcomingEvents({ token, onSessionExpired }) {
         <EventEditor key={editor.id ?? 'new'} token={token} record={editor}
           onCancel={() => setEditor(null)} onSaved={saved} onSessionExpired={onSessionExpired} />
       )}
+      <EventFilters onApply={setFilters} />
       <div className="mt-8 space-y-4">
         {error && <p role="alert" className="rounded-2xl border border-stone-200 bg-white p-6 text-red-800">{error}</p>}
         {!error && events === null && <p role="status">Loading upcoming events…</p>}
         {!error && events?.length === 0 && (
-          <p className="rounded-2xl border border-stone-200 bg-white p-6 text-lg font-semibold text-stone-700">No upcoming events yet.</p>
+          <p className="rounded-2xl border border-stone-200 bg-white p-6 text-lg font-semibold text-stone-700">
+            {filters.size ? 'No events match these filters.' : 'No upcoming events yet.'}
+          </p>
         )}
         {!error && events?.map(event => (
           <EventCard event={event} key={event.id} onEdit={role === 'admin' ? setEditor : undefined}
