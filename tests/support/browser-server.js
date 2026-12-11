@@ -3,7 +3,10 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'vite';
 import { createApp } from '../../server/app.js';
 import { migrate } from '../../server/database.js';
+import { promoteAdmin } from '../../server/admin.js';
+import { hashPassword } from '../../server/passwords.js';
 import { createTestDatabase } from './database.js';
+import { browserAdmin } from './browser-admin.js';
 
 export default async function startBrowserServer(config) {
   if (existsSync('.env')) process.loadEnvFile('.env');
@@ -30,6 +33,9 @@ export default async function startBrowserServer(config) {
 
   try {
     await migrate(pool);
+    await pool.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)',
+      [browserAdmin.email, await hashPassword(browserAdmin.password)]);
+    await promoteAdmin(pool, browserAdmin.email);
     api = createApp(pool).listen(0, '127.0.0.1');
     await once(api, 'listening');
     const url = new URL(config.projects[0].use.baseURL);
