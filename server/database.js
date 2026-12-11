@@ -13,4 +13,11 @@ export async function migrate(pool) {
       expires_at timestamptz NOT NULL
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS events (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      name text NOT NULL,
+      starts_at timestamptz NOT NULL
+    )
+  `);
 }

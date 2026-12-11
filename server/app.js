@@ -59,8 +59,12 @@ export function createApp(pool) {
     }
     res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
   });
-  app.get('/api/events', (req, res) => {
-    res.json([]);
+  app.get('/api/events', async (req, res) => {
+    const { rows } = await pool.query(`
+      SELECT id, name, starts_at AS "startsAt" FROM events
+      WHERE starts_at > now() ORDER BY starts_at, id
+    `);
+    res.json(rows);
   });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
