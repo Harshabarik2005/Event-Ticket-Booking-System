@@ -1,9 +1,7 @@
-const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+import { useEventStarted } from './useEventStarted.js';
+import { formatPrice } from './price.js';
 
-export function formatPrice(amount) {
-  return currency.format(amount);
-}
+const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
   const started = useEventStarted(event.startsAt);
@@ -23,7 +21,7 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
         {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && seatLabel]
           .filter(Boolean).join(' · ')}
       </p>
-      <button type="button" onClick={() => onBook(event)} disabled={!bookable}
+      <button type="button" onClick={() => onBook(event)} disabled={!bookable || !onBook}
         className="mt-4 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white disabled:opacity-50">Book</button>
       {onEdit && (
         <div className="mt-4 flex gap-5">
@@ -36,5 +34,4 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
     </article>
   );
 }
-import { useEventStarted } from './useEventStarted.js';
 
