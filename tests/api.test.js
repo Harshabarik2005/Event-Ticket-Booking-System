@@ -244,3 +244,18 @@ test('E2: invalid event details return a field error and leave the database alon
   }
   assert.deepEqual((await database.pool.query('SELECT count(*) FROM events')).rows, before.rows);
 });
+
+test('E3: duplicate event codes return a conflict, even when requests compete', async () => {
+  const token = await signInAsAdmin('duplicate-event-admin@example.org');
+  const original = await publish(token, eventDetails('DUPLICATE'));
+  const duplicate = await eventRequest('POST', '', token, eventDetails(' duplicate ', { name: 'Replacement' }));
+  assert.equal(duplicate.status, 409);
+  assert.match((await duplicate.json()).error, /code/i);
+  const competing = await Promise.all([
+    eventRequest('POST', '', token, eventDetails(' RACE ')),
+    eventRequest('POST', '', token, eventDetails('race')),
+  ]);
+  assert.deepEqual(competing.map(response => response.status).sort(), [201, 409]);
+  const { rows } = await database.pool.query("SELECT id, name FROM events WHERE code = 'DUPLICATE'");
+  assert.deepEqual(rows, [{ id: original.id, name: original.name }]);
+});
