@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
 import { EventCard } from './EventCard.jsx';
+import { AddSeatsForm } from './AddSeatsForm.jsx';
 import { EventEditor } from './EventEditor.jsx';
 import { EventFilters } from './EventFilters.jsx';
 import { TicketBookingForm } from './TicketBookingForm.jsx';
@@ -110,6 +111,10 @@ export function UpcomingEvents({ token, onSessionExpired }) {
           onCancel={closeForm} onConfirmed={bookingConfirmed} onUnavailable={message => finishAction(message, true)}
           onSessionExpired={onSessionExpired} />
       )}
+      {activeForm?.kind === 'seats' && (
+        <AddSeatsForm key={activeForm.event.id} token={token} event={activeForm.event}
+          onCancel={closeForm} onSaved={finishAction} onSessionExpired={onSessionExpired} />
+      )}
       <EventFilters onApply={setFilters} />
       <div className="mt-8 space-y-4">
         {loadError && <p role="alert" className="rounded-2xl border border-stone-200 bg-white p-6 text-red-800">{loadError}</p>}
@@ -122,6 +127,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
         {!loadError && events?.map(event => (
           <EventCard event={event} key={event.id}
             onEdit={showAdminActions ? event => openForm('editor', event) : undefined}
+            onAddSeats={showAdminActions ? event => openForm('seats', event) : undefined}
             onBook={!activeForm && !deleting ? event => openForm('booking', event) : undefined}
             onDelete={remove} deleting={deleting} />
         ))}

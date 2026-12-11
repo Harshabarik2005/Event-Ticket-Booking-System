@@ -2,7 +2,7 @@ import { useEventStarted } from './useEventStarted.js';
 import { formatPrice } from './price.js';
 import { formatDateTime } from './date-time.js';
 
-export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
+export function EventCard({ event, onEdit, onDelete, onBook, onAddSeats, deleting }) {
   const started = useEventStarted(event.startsAt);
   const bookable = event.seatsAvailable > 0 && event.ticketPrice != null && !started;
   const seatLabel = event.seatsAvailable === 1 ? '1 seat' : event.seatsAvailable + ' seats';
@@ -23,7 +23,12 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
       <button type="button" onClick={() => onBook(event)} disabled={!bookable || !onBook}
         className="mt-4 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white disabled:opacity-50">Book</button>
       {onEdit && (
-        <div className="mt-4 flex gap-5">
+        <div className="mt-4 flex flex-wrap gap-5">
+          <button type="button"
+            disabled={deleting || started || event.seatsAvailable == null || event.ticketPrice == null}
+            onClick={() => onAddSeats(event)} className="font-semibold text-emerald-800 underline underline-offset-4 disabled:opacity-60">
+            Add seats
+          </button>
           <button type="button" disabled={deleting} onClick={() => onEdit(event)}
             className="font-semibold text-emerald-800 underline underline-offset-4">Edit</button>
           <button type="button" disabled={deleting} onClick={() => onDelete(event)}
