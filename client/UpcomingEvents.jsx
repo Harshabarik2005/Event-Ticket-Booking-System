@@ -5,7 +5,7 @@ import { EventEditor } from './EventEditor.jsx';
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
-function EventCard({ event }) {
+function EventCard({ event, onEdit }) {
   return (
     <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -20,6 +20,11 @@ function EventCard({ event }) {
         {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && event.seatsAvailable + ' seats']
           .filter(Boolean).join(' · ')}
       </p>
+      {onEdit && (
+        <button type="button" onClick={() => onEdit(event)} className="mt-4 font-semibold text-emerald-800 underline underline-offset-4">
+          Edit
+        </button>
+      )}
     </article>
   );
 }
@@ -28,7 +33,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   const [role, setRole] = useState(null);
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
-  const [editor, setEditor] = useState(false);
+  const [editor, setEditor] = useState(null);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
 
@@ -55,7 +60,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   }, [token, onSessionExpired, revision]);
 
   function saved(message) {
-    setEditor(false);
+    setEditor(null);
     setNotice(message);
     setRevision(revision => revision + 1);
   }
@@ -65,20 +70,25 @@ export function UpcomingEvents({ token, onSessionExpired }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-4xl font-bold tracking-tight text-emerald-950 sm:text-5xl">Upcoming events</h1>
         {role === 'admin' && !editor && (
-          <button type="button" onClick={() => setEditor(true)} className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white">
+          <button type="button" onClick={() => setEditor({})} className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white">
             Create event
           </button>
         )}
       </div>
       {notice && <p role="status" className="mt-4 text-emerald-800">{notice}</p>}
-      {editor && <EventEditor token={token} onCancel={() => setEditor(false)} onSaved={saved} onSessionExpired={onSessionExpired} />}
+      {editor && (
+        <EventEditor key={editor.id ?? 'new'} token={token} record={editor}
+          onCancel={() => setEditor(null)} onSaved={saved} onSessionExpired={onSessionExpired} />
+      )}
       <div className="mt-8 space-y-4">
         {error && <p role="alert" className="rounded-2xl border border-stone-200 bg-white p-6 text-red-800">{error}</p>}
         {!error && events === null && <p role="status">Loading upcoming events…</p>}
         {!error && events?.length === 0 && (
           <p className="rounded-2xl border border-stone-200 bg-white p-6 text-lg font-semibold text-stone-700">No upcoming events yet.</p>
         )}
-        {!error && events?.map(event => <EventCard event={event} key={event.id} />)}
+        {!error && events?.map(event => (
+          <EventCard event={event} key={event.id} onEdit={role === 'admin' ? setEditor : undefined} />
+        ))}
       </div>
     </section>
   );
