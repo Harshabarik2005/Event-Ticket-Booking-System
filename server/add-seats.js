@@ -14,9 +14,12 @@ export async function addEventSeats(pool, eventId, seats) {
     }
     const { rows: [event] } = await client.query(`
       UPDATE events SET seats_available = seats_available + $2
-      WHERE id = $1
+      WHERE id = $1 AND seats_available::bigint + $2 + (
+        SELECT COALESCE(SUM(tickets), 0) FROM bookings WHERE event_id = $1 AND status = 'confirmed'
+      ) <= 2147483647
       RETURNING id, seats_available AS "seatsAvailable"
     `, [eventId, seats]);
+    if (!event) throw new BookingError(409, 'Total event capacity cannot exceed 2,147,483,647 seats.');
     return event;
   });
 }
