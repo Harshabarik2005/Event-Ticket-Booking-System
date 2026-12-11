@@ -1,11 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { apiToken, publishViaApi, signIn } from '../support/browser-events.js';
-
-async function registerBuyer(request, email) {
-  const credentials = { email, password: 'browser booking password' };
-  expect((await request.post('/api/auth/register', { data: credentials })).status()).toBe(201);
-  return credentials;
-}
+import { apiToken, publishViaApi, registerBuyer, signIn } from '../support/browser-events.js';
 
 test('Booking UI confirms the quantity, exact total, and remaining inventory', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

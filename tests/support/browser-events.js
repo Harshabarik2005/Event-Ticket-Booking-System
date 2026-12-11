@@ -14,6 +14,12 @@ export async function apiToken(request, credentials) {
   return (await authenticated.json()).token;
 }
 
+export async function registerBuyer(request, email) {
+  const credentials = { email, password: 'browser booking password' };
+  expect((await request.post('/api/auth/register', { data: credentials })).status()).toBe(201);
+  return credentials;
+}
+
 export async function publishViaApi(page, code, name, changes = {}) {
   const token = await apiToken(page.request, browserAdmin);
   const response = await page.request.post('/api/events', {
