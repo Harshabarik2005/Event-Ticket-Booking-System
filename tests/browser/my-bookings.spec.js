@@ -36,3 +36,31 @@ test('History UI lists only the current account’s bookings and supports the em
   await openHistory(page);
   await expect(page.getByText('You have no bookings yet.')).toBeVisible();
 });
+
+test('History cancel confirms cancellation, preserves the receipt, and refreshes event seats', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const owner = await registerBuyer(page.request, 'history-cancel-browser@example.org');
+  const { event } = await bookFor(page, owner, 'HISTORY-UI-CANCEL', 'Weekend swing');
+  await signIn(page, owner);
+  const eventCard = page.getByRole('article', { name: event.name });
+  await expect(eventCard).toContainText('1 seat');
+  await openHistory(page);
+  const receipt = page.getByRole('article', { name: event.name });
+  const cancellation = receipt.getByRole('button', { name: 'Cancel booking' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await cancellation.click();
+  await expect(receipt.getByText('Confirmed', { exact: true })).toBeVisible();
+
+  page.once('dialog', dialog => dialog.accept());
+  await cancellation.click();
+  await expect(page.getByText('Booking cancelled. Seats returned to the event.')).toBeVisible();
+  await expect(receipt.getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(receipt).toContainText('₹251.00');
+  await expect(cancellation).toHaveCount(0);
+  await page.reload();
+  await expect(receipt.getByText('Cancelled', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Events', exact: true }).click();
+  await expect(eventCard).toContainText('3 seats');
+});
