@@ -29,3 +29,26 @@ test('U2: a signed-in visitor sees the empty dashboard and stays signed in after
   await page.reload();
   await expect(page.getByText('No upcoming events yet.')).toBeVisible();
 });
+
+test('U3: the forms show registration and login errors from the server', async ({ page }) => {
+  const email = 'form-errors@example.org';
+  const password = 'valid browser password';
+  expect((await page.request.post('/api/auth/register', { data: { email, password } })).status()).toBe(201);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await fillCredentials(page, email, password);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('An account already uses this email.');
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await fillCredentials(page, email, 'incorrect password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.');
+});
+
+test('U3: an unavailable events request gives recovery guidance instead of an empty list', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('ticket-booking-session', 'temporary-test-token'));
+  await page.route('**/api/events', route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toHaveText('Could not load events. Try refreshing the page.');
+  await expect(page.getByText('No upcoming events yet.')).toHaveCount(0);
+});
