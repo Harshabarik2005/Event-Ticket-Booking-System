@@ -528,3 +528,28 @@ test('T7a: repricing retains the confirmed price and admins cannot delete a book
   assert.equal(stored.unit_price_minor, 29575);
   assert.equal(stored.total_price_minor, '59150');
 });
+
+test('T7b: an admin edit waiting on a concurrent reservation cannot overwrite its inventory', async () => {
+  const admin = await signInAsAdmin('inventory-editor@example.org');
+  const email = 'inventory-buyer@example.org';
+  await signInAs(email);
+  const { rows: [{ id: userId }] } = await database.pool.query('SELECT id FROM users WHERE email = $1', [email]);
+  const details = eventDetails('BOOK-ADMIN-RACE', { seatsAvailable: 2 });
+  const event = await publish(admin, details);
+
+  const [staleEdit] = await contendForEvent(event.id, [
+    () => eventRequest('PUT', '/' + event.id, admin, { ...details, name: 'Changed name' }),
+  ], async gate => {
+    await gate.query('UPDATE events SET seats_available = 1 WHERE id = $1', [event.id]);
+    await gate.query(
+      'INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor) VALUES ($1, $2, 1, 29575)',
+      [event.id, userId],
+    );
+  });
+  assert.equal(staleEdit.status, 409);
+  assert.match((await staleEdit.json()).error, /available seats/i);
+  assert.equal(await readInventory(event.id), 1);
+  const events = await (await getEvents(admin)).json();
+  assert.equal(events.find(entry => entry.id === event.id).name, details.name);
+  assert.equal((await readBookings(event.id)).length, 1);
+});
