@@ -52,3 +52,12 @@ test('U3: an unavailable events request gives recovery guidance instead of an em
   await expect(page.getByRole('alert')).toHaveText('Could not load events. Try refreshing the page.');
   await expect(page.getByText('No upcoming events yet.')).toHaveCount(0);
 });
+
+test('U3: an invalidated session returns the visitor to sign-in and clears the token', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => sessionStorage.setItem('ticket-booking-session', 'a'.repeat(43)));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in again.');
+  expect(await page.evaluate(() => sessionStorage.getItem('ticket-booking-session'))).toBeNull();
+});
