@@ -32,3 +32,36 @@ test('U2 create: an admin publishes an event and sees all event details', async 
   await expect(card).toContainText('₹125.50');
   await expect(card).toContainText('20 seats');
 });
+
+async function publishViaApi(page, code, name, changes = {}) {
+  const authenticated = await page.request.post('/api/auth/login', { data: browserAdmin });
+  expect(authenticated.status()).toBe(200);
+  const { token } = await authenticated.json();
+  const response = await page.request.post('/api/events', {
+    headers: { Authorization: 'Bearer ' + token },
+    data: {
+      code, name, venue: 'The Atrium', category: 'Concert',
+      startsAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+      ticketPrice: 125.5, seatsAvailable: 20, ...changes,
+    },
+  });
+  expect(response.status()).toBe(201);
+  return response.json();
+}
+
+test('U2 edit: admins can edit an event and recover from a duplicate code', async ({ page }) => {
+  await publishViaApi(page, 'BROWSER-EDIT', 'Late Night Jazz');
+  await publishViaApi(page, 'BROWSER-TAKEN', 'Film Night');
+  await signIn(page, browserAdmin);
+  await page.getByRole('article', { name: 'Late Night Jazz' }).getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByLabel('Event name')).toHaveValue('Late Night Jazz');
+  await page.getByLabel('Event name').fill('Evening Jazz');
+  await page.getByLabel('Event code').fill(' browser-taken ');
+  await page.getByRole('button', { name: 'Save event' }).click();
+  await expect(page.getByRole('alert')).toContainText('already uses this event code');
+  await expect(page.getByLabel('Event name')).toHaveValue('Evening Jazz');
+  await page.getByLabel('Event code').fill('BROWSER-EDIT');
+  await page.getByRole('button', { name: 'Save event' }).click();
+  await expect(page.getByRole('article', { name: 'Evening Jazz' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Late Night Jazz' })).toHaveCount(0);
+});
