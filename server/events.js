@@ -7,6 +7,8 @@ const eventColumns = `
   ticket_price_minor::float / 100 AS "ticketPrice", seats_available AS "seatsAvailable"
 `;
 
+const eventIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export function createEventsRouter(pool) {
   const router = Router();
   router.use(requireSession(pool));
@@ -25,6 +27,18 @@ export function createEventsRouter(pool) {
       RETURNING ${eventColumns}
     `, eventValues(req.body));
     res.status(201).json(event);
+  });
+
+  router.put('/:id', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    if (!eventIdPattern.test(id)) return res.status(404).json({ error: 'Event not found.' });
+    const { rows: [event] } = await pool.query(`
+      UPDATE events SET code = $1, name = $2, venue = $3, category = $4,
+        starts_at = $5, ticket_price_minor = $6, seats_available = $7
+      WHERE id = $8 RETURNING ${eventColumns}
+    `, [...eventValues(req.body), id]);
+    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    res.json(event);
   });
 
   router.use((error, req, res, next) => {
