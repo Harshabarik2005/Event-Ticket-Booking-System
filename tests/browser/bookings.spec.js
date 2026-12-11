@@ -23,3 +23,24 @@ test('Booking UI confirms the quantity, exact total, and remaining inventory', a
   await expect(page.getByText(/Booking confirmed for The Waterfront Show/)).toContainText('₹591.50');
   await expect(card).toContainText('1 seat');
 });
+
+test('Booking race refreshes the sold-out card when another signed-in buyer takes its seat', async ({ page }) => {
+  const event = await publishViaApi(page, 'PLAYWRIGHT-BOOK-RACE', 'One Seat Show', { seatsAvailable: 1 });
+  const first = await registerBuyer(page.request, 'browser-first-seat@example.org');
+  const second = await registerBuyer(page.request, 'browser-second-seat@example.org');
+  await signIn(page, first);
+  const card = page.getByRole('article', { name: event.name });
+  const bookingButton = card.getByRole('button', { name: 'Book', exact: true });
+  await bookingButton.click();
+  const competingToken = await apiToken(page.request, second);
+  const competing = await page.request.post('/api/events/' + event.id + '/book', {
+    headers: { Authorization: 'Bearer ' + competingToken }, data: { tickets: 1 },
+  });
+  expect(competing.status()).toBe(201);
+
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Not enough seats are available.');
+  await expect(card).toContainText('Sold out');
+  await expect(bookingButton).toBeDisabled();
+  await expect(page.getByText(/Booking confirmed for One Seat Show/)).toHaveCount(0);
+});
