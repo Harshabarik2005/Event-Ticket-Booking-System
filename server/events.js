@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
 import { EventInputError, eventValues } from './event-input.js';
 import { upcomingQuery } from './event-search.js';
-import { bookTickets, BookingError, lockEventInventory } from './bookings.js';
+import { bookTickets } from './bookings.js';
 import { inTransaction } from './database.js';
 import { isUuid } from './ids.js';
-import { addEventSeats } from './add-seats.js';
+import { addEventSeats, lockEventInventory } from './event-inventory.js';
+import { ActionError } from './action-error.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
@@ -68,7 +69,7 @@ export function createEventsRouter(pool) {
           'SELECT EXISTS (SELECT 1 FROM bookings WHERE event_id = $1) AS "hasBookings"', [id],
         );
         if (hasBookings) {
-          throw new BookingError(409, 'Available seats cannot be changed here once the event has bookings.');
+          throw new ActionError(409, 'Available seats cannot be changed here once the event has bookings.');
         }
       }
       const { rows: [updated] } = await client.query(`

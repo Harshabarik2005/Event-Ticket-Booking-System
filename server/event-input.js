@@ -1,3 +1,5 @@
+import { isSeatCount } from '../shared/seat-count.js';
+
 export class EventInputError extends Error {}
 
 function requiredText(value, field, limit) {
@@ -43,7 +45,7 @@ export function eventValues(details = {}) {
   const start = startsAt(details.startsAt);
   const price = priceInPaise(details.ticketPrice);
   const seats = details.seatsAvailable;
-  if (!Number.isInteger(seats) || seats < 0 || seats > 2147483647) {
+  if (!isSeatCount(seats)) {
     throw new EventInputError('Available seats must be a whole number from 0 to 2,147,483,647.');
   }
   return [code.toUpperCase(), name, venue, category, start, price, seats];

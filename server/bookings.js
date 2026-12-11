@@ -1,4 +1,7 @@
 import { inTransaction } from './database.js';
+import { ActionError } from './action-error.js';
+import { assertEventIsUpcoming, lockEventInventory } from './event-inventory.js';
+import { isSeatCount } from '../shared/seat-count.js';
 
 const totalPrice = '(total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice"';
 
@@ -21,7 +24,7 @@ export async function cancelBooking(pool, bookingId, userId) {
     const { rows: [owned] } = await client.query(
       'SELECT event_id FROM bookings WHERE id = $1 AND user_id = $2', [bookingId, userId],
     );
-    if (!owned) throw new BookingError(404, 'Booking not found.');
+    if (!owned) throw new ActionError(404, 'Booking not found.');
     await lockEventInventory(client, owned.event_id);
     await assertEventIsUpcoming(client, owned.event_id);
 
@@ -30,7 +33,7 @@ export async function cancelBooking(pool, bookingId, userId) {
       WHERE id = $1 AND user_id = $2 AND status = 'confirmed'
       RETURNING id, status, tickets
     `, [bookingId, userId]);
-    if (!cancelled) throw new BookingError(409, 'This booking has already been cancelled.');
+    if (!cancelled) throw new ActionError(409, 'This booking has already been cancelled.');
     await client.query(
       'UPDATE events SET seats_available = seats_available + $2 WHERE id = $1', [owned.event_id, cancelled.tickets],
     );
@@ -38,40 +41,19 @@ export async function cancelBooking(pool, bookingId, userId) {
   });
 }
 
-export class BookingError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-export async function lockEventInventory(client, eventId) {
-  const { rows: [event] } = await client.query(
-    'SELECT ticket_price_minor, seats_available FROM events WHERE id = $1 FOR UPDATE', [eventId],
-  );
-  return event;
-}
-
-export async function assertEventIsUpcoming(client, eventId) {
-  const { rows: [{ started }] } = await client.query(
-    'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [eventId],
-  );
-  if (started) throw new BookingError(409, 'This event has already started.');
-}
-
 export async function bookTickets(pool, eventId, userId, tickets) {
-  if (!Number.isInteger(tickets) || tickets < 1 || tickets > 2147483647) {
-    throw new BookingError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
+  if (!isSeatCount(tickets, 1)) {
+    throw new ActionError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
   }
 
   return inTransaction(pool, async client => {
     const event = await lockEventInventory(client, eventId);
-    if (!event) throw new BookingError(404, 'Event not found.');
+    if (!event) throw new ActionError(404, 'Event not found.');
     await assertEventIsUpcoming(client, eventId);
     if (event.seats_available === null || event.ticket_price_minor === null) {
-      throw new BookingError(409, 'Ticket booking is unavailable for this event.');
+      throw new ActionError(409, 'Ticket booking is unavailable for this event.');
     }
-    if (event.seats_available < tickets) throw new BookingError(409, 'Not enough seats are available.');
+    if (event.seats_available < tickets) throw new ActionError(409, 'Not enough seats are available.');
 
     const { rows: [inventory] } = await client.query(
       'UPDATE events SET seats_available = seats_available - $2 WHERE id = $1 RETURNING seats_available',
