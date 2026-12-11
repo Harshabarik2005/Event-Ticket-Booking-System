@@ -446,3 +446,66 @@ test('T4: bookings require an active session and an existing, upcoming, priced e
   assert.equal((await book(buyer, 'no-such-event', { tickets: 1 })).status, 404);
   assert.equal((await book(null, started.id, { tickets: 1 })).status, 401);
 });
+
+async function waitForLockWaiters(blockerPid, expected) {
+  const deadline = Date.now() + 8000;
+  do {
+    const { rows: [result] } = await database.pool.query(`
+      WITH RECURSIVE waiting(pid) AS (
+        SELECT $1::int
+        UNION
+        SELECT activity.pid FROM pg_stat_activity AS activity
+        JOIN waiting ON waiting.pid = ANY(pg_blocking_pids(activity.pid))
+        WHERE activity.datname = current_database() AND activity.wait_event_type = 'Lock'
+      )
+      SELECT count(*)::int - 1 AS count FROM waiting
+    `, [blockerPid]);
+    if (result.count >= expected) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  assert.fail('Expected ' + expected + ' requests to wait for the event row lock.');
+}
+
+async function contendForEvent(eventId, requestFactories, beforeRelease) {
+  const gate = await database.pool.connect();
+  let pending = [];
+  try {
+    await gate.query('BEGIN');
+    await gate.query('SELECT id FROM events WHERE id = $1 FOR UPDATE', [eventId]);
+    const { rows: [{ pid }] } = await gate.query('SELECT pg_backend_pid() AS pid');
+    pending = requestFactories.map(send => send());
+    await waitForLockWaiters(pid, pending.length);
+    if (beforeRelease) await beforeRelease(gate);
+    await gate.query('COMMIT');
+  } catch (error) {
+    await gate.query('ROLLBACK');
+    await Promise.allSettled(pending);
+    throw error;
+  } finally {
+    gate.release();
+  }
+  return Promise.all(pending);
+}
+
+test('T5: two independently authenticated buyers contend for one seat and only one can win', async () => {
+  const admin = await signInAsAdmin('race-booking-admin@example.org');
+  const emails = ['first-seat-buyer@example.org', 'second-seat-buyer@example.org'];
+  const buyers = await Promise.all(emails.map(signInAs));
+  const event = await publish(admin, eventDetails('BOOK-LAST-SEAT', { seatsAvailable: 1 }));
+
+  const responses = await contendForEvent(event.id, buyers.map(buyer => () => book(buyer, event.id, { tickets: 1 })));
+  const winner = responses.findIndex(response => response.status === 201);
+  assert.notEqual(winner, -1);
+  assert.equal(responses[1 - winner].status, 409);
+  assert.match((await responses[1 - winner].json()).error, /seats/i);
+  const receipt = await responses[winner].json();
+  const { rows: [winningAccount] } = await database.pool.query('SELECT id FROM users WHERE email = $1', [emails[winner]]);
+  assert.equal(receipt.userId, winningAccount.id);
+  assert.equal(receipt.seatsAvailable, 0);
+  assert.equal(await readInventory(event.id), 0);
+  const rows = await readBookings(event.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].user_id, winningAccount.id);
+  assert.equal(rows[0].tickets, 1);
+  assert.equal(rows[0].status, 'confirmed');
+});
