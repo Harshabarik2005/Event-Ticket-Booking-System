@@ -1,5 +1,10 @@
 import express from 'express';
-import { hashPassword } from './passwords.js';
+import { randomBytes, createHash } from 'node:crypto';
+import { hashPassword, matchesPassword } from './passwords.js';
+
+function tokenDigest(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -25,8 +30,23 @@ export function createApp(pool) {
     if (!rows.length) return res.status(409).json({ error: 'An account already uses this email.' });
     res.status(201).json({ user: rows[0] });
   });
-  app.post('/api/auth/login', (req, res) => {
-    res.status(401).json({ error: 'Email or password is incorrect.' });
+  app.post('/api/auth/login', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!email || typeof password !== 'string' || password.length > 128) {
+      return res.status(401).json({ error: 'Email or password is incorrect.' });
+    }
+    const { rows: [user] } = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
+    const matches = await matchesPassword(password, user?.password_hash);
+    if (!user || !matches) {
+      return res.status(401).json({ error: 'Email or password is incorrect.' });
+    }
+    const token = randomBytes(32).toString('base64url');
+    await pool.query(
+      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+      [tokenDigest(token), user.id],
+    );
+    res.set('Cache-Control', 'no-store').json({ token });
   });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
