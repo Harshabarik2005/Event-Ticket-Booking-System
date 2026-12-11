@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
+import { useEventStarted } from './useEventStarted.js';
 
 export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnavailable, onSessionExpired }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const started = useEventStarted(event.startsAt);
 
   async function confirm(submitEvent) {
     submitEvent.preventDefault();
+    if (started || pending) return;
     const tickets = Number(new FormData(submitEvent.currentTarget).get('tickets'));
     setError('');
     setPending(true);
@@ -32,13 +35,14 @@ export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnava
     <section aria-labelledby="booking-heading" className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <h2 id="booking-heading" className="text-xl font-bold text-emerald-950">Book tickets for {event.name}</h2>
       {error && <p role="alert" className="mt-3 text-red-800">{error}</p>}
+      {started && <p role="status" className="mt-3 text-stone-700">This event has already started.</p>}
       <form onSubmit={confirm} className="mt-4">
         <label className="block text-sm font-semibold" htmlFor="ticket-quantity">Number of tickets</label>
         <input id="ticket-quantity" name="tickets" type="number" min="1" max={event.seatsAvailable}
-          step="1" required defaultValue="1" autoFocus disabled={pending}
+          step="1" required defaultValue="1" autoFocus disabled={pending || started}
           className="mt-1 w-32 rounded-lg border border-stone-300 px-3 py-2" />
         <div className="mt-4 flex flex-wrap gap-4">
-          <button type="submit" disabled={pending}
+          <button type="submit" disabled={pending || started}
             className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white disabled:opacity-60">
             {pending ? 'Booking…' : 'Confirm booking'}
           </button>

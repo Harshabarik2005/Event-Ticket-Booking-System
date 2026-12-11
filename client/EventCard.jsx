@@ -6,7 +6,8 @@ export function formatPrice(amount) {
 }
 
 export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
-  const bookable = event.seatsAvailable > 0 && event.ticketPrice != null && Date.parse(event.startsAt) > Date.now();
+  const started = useEventStarted(event.startsAt);
+  const bookable = event.seatsAvailable > 0 && event.ticketPrice != null && !started;
   const seatLabel = event.seatsAvailable === 1 ? '1 seat' : event.seatsAvailable + ' seats';
   return (
     <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -35,3 +36,5 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
     </article>
   );
 }
+import { useEventStarted } from './useEventStarted.js';
+
