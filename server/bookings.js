@@ -31,7 +31,7 @@ export async function cancelBooking(pool, bookingId, userId) {
       WHERE id = $1 AND user_id = $2 AND status = 'confirmed'
       RETURNING id, status, tickets
     `, [bookingId, userId]);
-    if (!cancelled) throw new Error('Confirmed booking could not be cancelled.');
+    if (!cancelled) throw new BookingError(409, 'This booking has already been cancelled.');
     await client.query(
       'UPDATE events SET seats_available = seats_available + $2 WHERE id = $1', [owned.event_id, cancelled.tickets],
     );
