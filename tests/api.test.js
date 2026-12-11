@@ -689,3 +689,26 @@ test('C3: the database clock is checked after acquiring the lock, preserving a b
   assert.equal(history.status, 'confirmed');
   assert.equal(history.canCancel, false);
 });
+
+test('C4: two overlapping cancellation requests restore seats once and repeats return 409', async () => {
+  const admin = await signInAsAdmin('cancel-race-admin@example.org');
+  const owner = await signInAs('cancel-race-owner@example.org');
+  const event = await publish(admin, eventDetails('CANCEL-RACE', { seatsAvailable: 3 }));
+  const booked = await book(owner, event.id, { tickets: 2 });
+  assert.equal(booked.status, 201);
+  const receipt = await booked.json();
+  const responses = await contendForEvent(event.id, [
+    () => cancel(owner, receipt.id),
+    () => cancel(owner, receipt.id),
+  ]);
+  const winner = responses.findIndex(response => response.status === 200);
+  assert.notEqual(winner, -1);
+  assert.equal(responses[1 - winner].status, 409);
+  assert.match((await responses[1 - winner].json()).error, /already been cancelled/i);
+  assert.equal(await readInventory(event.id), 3);
+  assert.equal((await cancel(owner, receipt.id)).status, 409);
+  assert.equal(await readInventory(event.id), 3);
+  const rows = await readBookings(event.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'cancelled');
+});
