@@ -84,3 +84,20 @@ test('History conflict shows that another tab cancelled the booking and refreshe
   await expect(receipt.getByText('Cancelled', { exact: true })).toBeVisible();
   await expect(cancellation).toHaveCount(0);
 });
+
+test('History cutoff removes Cancel when the event starts while the page is open', async ({ page }) => {
+  const owner = await registerBuyer(page.request, 'history-cutoff-browser@example.org');
+  const start = Date.now() + 60000;
+  const { event } = await bookFor(page, owner, 'HISTORY-UI-NEAR-START', 'Final seating', {
+    startsAt: new Date(start).toISOString(),
+  });
+  await page.clock.install({ time: new Date(start - 30000) });
+  await signIn(page, owner);
+  await openHistory(page);
+  const receipt = page.getByRole('article', { name: event.name });
+  const cancellation = receipt.getByRole('button', { name: 'Cancel booking' });
+  await expect(cancellation).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(cancellation).toHaveCount(0);
+  await expect(receipt.getByText('Confirmed', { exact: true })).toBeVisible();
+});
