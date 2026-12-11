@@ -1,7 +1,6 @@
 import { useEventStarted } from './useEventStarted.js';
 import { formatPrice } from './price.js';
-
-const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+import { formatDateTime } from './date-time.js';
 
 export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
   const started = useEventStarted(event.startsAt);
@@ -15,7 +14,7 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
       </div>
       <p className="mt-1 text-sm text-stone-600">{[event.category, event.venue].filter(Boolean).join(' · ')}</p>
       <time dateTime={event.startsAt} className="mt-3 block text-sm text-stone-700">
-        {eventDate.format(new Date(event.startsAt))}
+        {formatDateTime(event.startsAt)}
       </time>
       <p className="mt-3 text-sm text-stone-600">
         {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && seatLabel]

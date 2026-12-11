@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
 import { formatPrice } from './price.js';
 import { useEventStarted } from './useEventStarted.js';
-
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+import { formatDateTime } from './date-time.js';
 
 function BookingCard({ booking, pendingId, onCancel }) {
   const quantity = booking.tickets === 1 ? '1 ticket' : booking.tickets + ' tickets';
@@ -18,11 +17,11 @@ function BookingCard({ booking, pendingId, onCancel }) {
         </p>
       </div>
       <time dateTime={booking.startsAt} className="mt-2 block text-stone-700">
-        {dateTime.format(new Date(booking.startsAt))}
+        {formatDateTime(booking.startsAt)}
       </time>
       <p className="mt-3 font-semibold text-stone-800">{quantity} · {formatPrice(booking.totalPrice)}</p>
       <p className="mt-1 text-sm text-stone-600">
-        Booked <time dateTime={booking.bookedAt}>{dateTime.format(new Date(booking.bookedAt))}</time>
+        Booked <time dateTime={booking.bookedAt}>{formatDateTime(booking.bookedAt)}</time>
       </p>
       {confirmed && booking.canCancel && !started && (
         <button type="button" onClick={() => onCancel(booking)} disabled={pendingId !== null}
