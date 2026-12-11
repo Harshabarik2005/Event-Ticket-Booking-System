@@ -24,4 +24,13 @@ export async function migrate(pool) {
       starts_at timestamptz NOT NULL
     )
   `);
+  await pool.query(`
+    ALTER TABLE events
+      ADD COLUMN IF NOT EXISTS code text,
+      ADD COLUMN IF NOT EXISTS venue text,
+      ADD COLUMN IF NOT EXISTS category text,
+      ADD COLUMN IF NOT EXISTS ticket_price_minor integer CHECK (ticket_price_minor BETWEEN 0 AND 999999999),
+      ADD COLUMN IF NOT EXISTS seats_available integer CHECK (seats_available >= 0);
+    CREATE UNIQUE INDEX IF NOT EXISTS events_code_unique ON events (code);
+  `);
 }

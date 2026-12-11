@@ -31,3 +31,8 @@ export function requireSession(pool) {
     res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
   };
 }
+
+export function requireAdmin(req, res, next) {
+  if (req.user.role === 'admin') return next();
+  res.status(403).json({ error: 'Admin access is required.' });
+}

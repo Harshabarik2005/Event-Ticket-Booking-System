@@ -1,18 +1,12 @@
 import express from 'express';
 import { createAuthRouter } from './auth.js';
-import { requireSession } from './sessions.js';
+import { createEventsRouter } from './events.js';
 
 export function createApp(pool) {
   const app = express();
   app.use(express.json());
   app.use('/api/auth', createAuthRouter(pool));
-  app.get('/api/events', requireSession(pool), async (req, res) => {
-    const { rows } = await pool.query(`
-      SELECT id, name, starts_at AS "startsAt" FROM events
-      WHERE starts_at > now() ORDER BY starts_at, id
-    `);
-    res.json(rows);
-  });
+  app.use('/api/events', createEventsRouter(pool));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.type === 'entity.parse.failed') {
