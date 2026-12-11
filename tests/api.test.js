@@ -43,3 +43,21 @@ test('R1: registration persists a normalized email and a password hash and retur
   assert.ok(rows[0].password_hash);
   assert.ok(!rows[0].password_hash.includes(registration.password));
 });
+
+test('R2: registration rejects invalid details without creating accounts', async () => {
+  const before = await database.pool.query('SELECT count(*) FROM users');
+  const invalid = [
+    {},
+    { email: 'bad-address', password: 'valid password' },
+    { email: 'short@example.org', password: 'short' },
+    { email: 'long@example.org', password: 'x'.repeat(129) },
+    { email: 'type@example.org', password: 12345678 },
+  ];
+  for (const body of invalid) {
+    const response = await post('/api/auth/register', body);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /email|password/i);
+  }
+  const after = await database.pool.query('SELECT count(*) FROM users');
+  assert.deepEqual(after.rows, before.rows);
+});
