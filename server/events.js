@@ -41,6 +41,14 @@ export function createEventsRouter(pool) {
     res.json(event);
   });
 
+  router.delete('/:id', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    if (!eventIdPattern.test(id)) return res.status(404).json({ error: 'Event not found.' });
+    const { rowCount } = await pool.query('DELETE FROM events WHERE id = $1', [id]);
+    if (!rowCount) return res.status(404).json({ error: 'Event not found.' });
+    res.status(204).end();
+  });
+
   router.use((error, req, res, next) => {
     if (error instanceof EventInputError) return res.status(400).json({ error: error.message });
     if (error.code === '23505' && error.constraint === 'events_code_unique') {
