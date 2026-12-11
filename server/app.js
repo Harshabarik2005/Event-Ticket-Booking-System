@@ -19,9 +19,10 @@ export function createApp(pool) {
     }
     const hash = await hashPassword(password);
     const { rows } = await pool.query(
-      'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email',
+      'INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id, email',
       [email, hash],
     );
+    if (!rows.length) return res.status(409).json({ error: 'An account already uses this email.' });
     res.status(201).json({ user: rows[0] });
   });
   app.use((error, req, res, next) => {
