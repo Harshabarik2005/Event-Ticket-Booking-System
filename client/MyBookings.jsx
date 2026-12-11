@@ -39,9 +39,11 @@ export function MyBookings({ token, onSessionExpired }) {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [pendingId, setPendingId] = useState(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoadError('');
     authorizedRequest(token, '/api/bookings/me', { signal: controller.signal }).then(items => {
       if (!controller.signal.aborted) setBookings(items);
     }).catch(error => {
@@ -50,7 +52,7 @@ export function MyBookings({ token, onSessionExpired }) {
       else setLoadError('Could not load your bookings. Try refreshing the page.');
     });
     return () => controller.abort();
-  }, [token, onSessionExpired]);
+  }, [token, onSessionExpired, revision]);
 
   async function cancel(booking) {
     if (pendingId !== null || !window.confirm('Cancel your booking for ' + booking.eventName + '?')) return;
@@ -68,6 +70,9 @@ export function MyBookings({ token, onSessionExpired }) {
       } else {
         const message = error instanceof ApiError ? error.message : 'Could not confirm cancellation. Refresh your bookings to check the status.';
         setFeedback({ message, isError: true });
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+          setRevision(revision => revision + 1);
+        }
       }
     } finally {
       setPendingId(null);
