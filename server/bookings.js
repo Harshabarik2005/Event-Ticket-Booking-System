@@ -52,7 +52,7 @@ export async function lockEventInventory(client, eventId) {
   return event;
 }
 
-async function assertEventIsUpcoming(client, eventId) {
+export async function assertEventIsUpcoming(client, eventId) {
   const { rows: [{ started }] } = await client.query(
     'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [eventId],
   );
