@@ -221,3 +221,26 @@ test('E1: an admin publishes an event that a signed-in visitor can browse', asyn
   const { rows } = await database.pool.query("SELECT code FROM events WHERE code IN ('FORBIDDEN', 'ANONYMOUS')");
   assert.deepEqual(rows, []);
 });
+
+test('E2: invalid event details return a field error and leave the database alone', async () => {
+  const token = await signInAsAdmin('validation-admin@example.org');
+  const before = await database.pool.query('SELECT count(*) FROM events');
+  const cases = [
+    [{ code: 'not a code' }, /code/i],
+    [{ name: '' }, /name/i],
+    [{ venue: null }, /venue/i],
+    [{ category: ' ' }, /category/i],
+    [{ startsAt: '2031-02-29T12:00:00Z' }, /start/i],
+    [{ startsAt: '2030-01-03T12:00:00' }, /start/i],
+    [{ ticketPrice: -1 }, /price/i],
+    [{ ticketPrice: 1.001 }, /price/i],
+    [{ seatsAvailable: 2.5 }, /seat/i],
+    [{ seatsAvailable: -1 }, /seat/i],
+  ];
+  for (const [fields, message] of cases) {
+    const result = await eventRequest('POST', '', token, eventDetails('INVALID', fields));
+    assert.equal(result.status, 400);
+    assert.match((await result.json()).error, message);
+  }
+  assert.deepEqual((await database.pool.query('SELECT count(*) FROM events')).rows, before.rows);
+});
