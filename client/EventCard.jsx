@@ -34,4 +34,3 @@ export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
     </article>
   );
 }
-
