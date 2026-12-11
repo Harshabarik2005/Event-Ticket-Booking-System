@@ -20,13 +20,13 @@ export function EventEditor({ token, record, onCancel, onSaved, onSessionExpired
     setPending(true);
     try {
       const details = {
-      code: fields.get('code'),
-      name: fields.get('name'),
-      venue: fields.get('venue'),
-      category: fields.get('category'),
-      startsAt: new Date(fields.get('startsAt')).toISOString(),
-      ticketPrice: Number(fields.get('ticketPrice')),
-      seatsAvailable: Number(fields.get('seatsAvailable')),
+        code: fields.get('code'),
+        name: fields.get('name'),
+        venue: fields.get('venue'),
+        category: fields.get('category'),
+        startsAt: new Date(fields.get('startsAt')).toISOString(),
+        ticketPrice: Number(fields.get('ticketPrice')),
+        seatsAvailable: Number(fields.get('seatsAvailable')),
       };
       const path = record.id ? '/api/events/' + record.id : '/api/events';
       await authorizedRequest(token, path, { method: record.id ? 'PUT' : 'POST', body: details });
@@ -57,7 +57,7 @@ export function EventEditor({ token, record, onCancel, onSaved, onSessionExpired
           <label className="text-sm font-semibold">Category
             <input className={fieldClass} name="category" defaultValue={record.category ?? ''} required maxLength={50} />
           </label>
-          <label className="text-sm font-semibold">Starts at
+          <label className="text-sm font-semibold">Starts at (local time)
             <input className={fieldClass} name="startsAt" type="datetime-local" step="any" defaultValue={localStart(record.startsAt)} required />
           </label>
           <label className="text-sm font-semibold">Ticket price (INR)

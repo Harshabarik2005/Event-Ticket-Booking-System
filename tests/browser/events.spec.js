@@ -1,6 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { browserAdmin } from '../support/browser-admin.js';
 
+test.afterAll(async ({ request }) => {
+  const authenticated = await request.post('/api/auth/login', { data: browserAdmin });
+  expect(authenticated.status()).toBe(200);
+  const { token } = await authenticated.json();
+  const headers = { Authorization: 'Bearer ' + token };
+  const catalog = await request.get('/api/events', { headers });
+  expect(catalog.status()).toBe(200);
+  for (const event of await catalog.json()) {
+    if (event.code?.startsWith('BROWSER-')) {
+      expect((await request.delete('/api/events/' + event.id, { headers })).status()).toBe(204);
+    }
+  }
+});
+
 async function signIn(page, credentials) {
   await page.goto('/');
   await page.getByLabel('Email address').fill(credentials.email);
@@ -75,12 +89,15 @@ test('U2 delete: confirmation controls whether an event is removed', async ({ pa
   await remove.click();
   await expect(card).toBeVisible();
   page.once('dialog', dialog => dialog.accept());
+  const refresh = page.waitForResponse(response => response.url().endsWith('/api/events') && response.request().method() === 'GET');
   await remove.click();
+  await refresh;
   await expect(card).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Event deleted.');
+  await expect(page.getByText('Event deleted.', { exact: true })).toBeVisible();
 });
 
 test('U1 browse: a user filters upcoming events, clears filters, and sees no admin controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const concert = await publishViaApi(page, 'BROWSER-FILTER-JAZZ', 'Northside Jazz', { venue: 'North Hall' });
   const talk = await publishViaApi(page, 'BROWSER-FILTER-TALK', 'Morning Talk', { category: 'Conference' });
   const credentials = { email: 'catalog-visitor@example.org', password: 'a catalog test password' };
@@ -97,6 +114,7 @@ test('U1 browse: a user filters upcoming events, clears filters, and sees no adm
   await expect(jazz.getByRole('button', { name: 'Delete' })).toHaveCount(0);
 
   await page.getByText('Filter events', { exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByLabel('Filter by venue').fill('north');
   await page.getByLabel('Minimum price').fill('125.50');
   await page.getByRole('button', { name: 'Apply filters' }).click();
