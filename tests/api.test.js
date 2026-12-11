@@ -756,3 +756,32 @@ test('C5: a failed inventory update rolls back the cancellation and leaves it re
   assert.equal(await readInventory(event.id), 3);
   assert.equal((await readBookings(event.id))[0].status, 'cancelled');
 });
+
+function addSeats(token, eventId, body) {
+  return eventRequest('POST', '/' + eventId + '/add-seats', token, body);
+}
+
+test('S1: admins reopen a sold-out event and buyers can reserve the new seats', async () => {
+  const admin = await signInAsAdmin('restock-admin@example.org');
+  const buyer = await signInAs('restock-buyer@example.org');
+  const event = await publish(admin, eventDetails('RESTOCK-SOLD-OUT', { seatsAvailable: 1 }));
+  const booked = await book(buyer, event.id, { tickets: 1 });
+  assert.equal(booked.status, 201);
+  const original = await booked.json();
+  assert.equal(await readInventory(event.id), 0);
+  assert.equal((await book(buyer, event.id, { tickets: 1 })).status, 409);
+
+  const added = await addSeats(admin, event.id, { seats: 2 });
+  assert.equal(added.status, 200);
+  assert.deepEqual(await added.json(), { id: event.id, seatsAvailable: 2 });
+  const found = await (await searchEvents(buyer, { name: event.name })).json();
+  assert.deepEqual(found.find(item => item.id === event.id), { ...event, seatsAvailable: 2 });
+
+  const newBooking = await book(buyer, event.id, { tickets: 2 });
+  assert.equal(newBooking.status, 201);
+  assert.equal(await readInventory(event.id), 0);
+  const receipts = await readBookings(event.id);
+  assert.equal(receipts.length, 2);
+  assert.equal(receipts.find(item => item.id === original.id).status, 'confirmed');
+  assert.equal(receipts.find(item => item.id === original.id).total_price_minor, '29575');
+});
