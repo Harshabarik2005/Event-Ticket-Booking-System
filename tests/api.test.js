@@ -589,3 +589,12 @@ test('T4 lock: booking checks the database clock after the inventory lock is ava
   assert.equal(await readInventory(event.id), 1);
   assert.deepEqual(await readBookings(event.id), []);
 });
+
+test('T1 precision: the largest supported total retains every paise', async () => {
+  const admin = await signInAsAdmin('booking-precision-admin@example.org');
+  const buyer = await signInAs('booking-precision-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-PRECISION', { seatsAvailable: 2147483647, ticketPrice: 9999999.99 }));
+  const response = await book(buyer, event.id, { tickets: 2147483647 });
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).totalPrice, '21474836448525163.53');
+});
