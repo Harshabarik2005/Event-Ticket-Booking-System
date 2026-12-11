@@ -74,6 +74,9 @@ export function createEventsRouter(pool) {
     if (error.code === '23505' && error.constraint === 'events_code_unique') {
       return res.status(409).json({ error: 'An event already uses this event code.' });
     }
+    if (['23001', '23503'].includes(error.code) && error.constraint === 'bookings_event_id_fkey') {
+      return res.status(409).json({ error: 'This event has bookings and cannot be deleted.' });
+    }
     next(error);
   });
   return router;
