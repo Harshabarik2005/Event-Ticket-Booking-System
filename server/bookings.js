@@ -1,5 +1,19 @@
 import { inTransaction } from './database.js';
 
+export async function findUserBookings(pool, userId) {
+  const { rows } = await pool.query(`
+    SELECT b.id, b.event_id AS "eventId", e.name AS "eventName", e.starts_at AS "startsAt",
+      b.booked_at AS "bookedAt", b.tickets, b.status,
+      (b.total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice",
+      (b.status = 'confirmed' AND e.starts_at > statement_timestamp()) AS "canCancel"
+    FROM bookings AS b
+    JOIN events AS e ON e.id = b.event_id
+    WHERE b.user_id = $1
+    ORDER BY b.booked_at DESC, b.id DESC
+  `, [userId]);
+  return rows;
+}
+
 export class BookingError extends Error {
   constructor(status, message) {
     super(message);

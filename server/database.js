@@ -45,6 +45,7 @@ export async function migrate(pool) {
       status text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled'))
     );
     CREATE INDEX IF NOT EXISTS bookings_event_id_index ON bookings (event_id);
+    CREATE INDEX IF NOT EXISTS bookings_user_history_index ON bookings (user_id, booked_at DESC, id DESC);
   `);
 }
 

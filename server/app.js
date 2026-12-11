@@ -1,12 +1,14 @@
 import express from 'express';
 import { createAuthRouter } from './auth.js';
 import { createEventsRouter } from './events.js';
+import { createBookingsRouter } from './bookings-router.js';
 
 export function createApp(pool) {
   const app = express();
   app.use(express.json());
   app.use('/api/auth', createAuthRouter(pool));
   app.use('/api/events', createEventsRouter(pool));
+  app.use('/api/bookings', createBookingsRouter(pool));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.type === 'entity.parse.failed') {
