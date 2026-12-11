@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -6,6 +7,18 @@ import { join } from 'node:path';
 import pg from 'pg';
 
 const loopback = '127.0.0.1';
+
+async function stopWindowsCluster(databaseDir) {
+  const { pg_ctl: pgCtl } = await import('@embedded-postgres/windows-x64');
+  await new Promise((resolve, reject) => {
+    const control = spawn(pgCtl, ['-D', databaseDir, '-w', '-t', '15', 'stop', '-m', 'fast'], {
+      windowsHide: true, stdio: 'ignore',
+    });
+    control.once('error', reject);
+    control.once('exit', code => code === 0 ? resolve() : reject(new Error('pg_ctl failed to stop the test database.')));
+  });
+  await rm(databaseDir, { recursive: true, force: true });
+}
 
 async function availablePort() {
   const server = createServer();
@@ -49,7 +62,7 @@ export async function createTestDatabase() {
   const databaseDir = await mkdtemp(join(tmpdir(), 'ticket-postgres-'));
   const password = randomUUID();
   const cluster = new EmbeddedPostgres({
-    databaseDir, port, password, persistent: false,
+    databaseDir, port, password, persistent: process.platform === 'win32',
     postgresFlags: ['-h', loopback],
     onLog() {},
   });
@@ -67,7 +80,9 @@ export async function createTestDatabase() {
       try {
         await pool.end();
       } finally {
-        await cluster.stop();
+        // Use PostgreSQL's graceful shutdown instead of Windows process-tree termination.
+        if (process.platform === 'win32') await stopWindowsCluster(databaseDir);
+        else await cluster.stop();
       }
     },
   };
