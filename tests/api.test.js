@@ -281,3 +281,20 @@ test('E4: admin edits preserve the event ID and reject invalid or conflicting ch
   const catalog = await (await getEvents(visitor)).json();
   assert.deepEqual(catalog.find(event => event.id === original.id), updated);
 });
+
+test('E5: only admins can delete an event and missing event IDs return 404', async () => {
+  const token = await signInAsAdmin('delete-admin@example.org');
+  const visitor = await signInAs('delete-visitor@example.org');
+  const details = eventDetails('REMOVE-ME');
+  const event = await publish(token, details);
+  const path = '/' + event.id;
+  assert.equal((await eventRequest('DELETE', path, visitor)).status, 403);
+  assert.equal((await eventRequest('DELETE', path, null)).status, 401);
+  const removed = await eventRequest('DELETE', path, token);
+  assert.equal(removed.status, 204);
+  assert.equal(await removed.text(), '');
+  assert.equal((await eventRequest('DELETE', path, token)).status, 404);
+  assert.equal((await eventRequest('PUT', path, token, details)).status, 404);
+  assert.equal((await eventRequest('DELETE', '/not-a-uuid', token)).status, 404);
+  assert.ok(!(await (await getEvents(visitor)).json()).some(entry => entry.id === event.id));
+});
