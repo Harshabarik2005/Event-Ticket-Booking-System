@@ -2,6 +2,7 @@ import express from 'express';
 import { createAuthRouter } from './auth.js';
 import { createEventsRouter } from './events.js';
 import { createBookingsRouter } from './bookings-router.js';
+import { BookingError } from './bookings.js';
 
 export function createApp(pool) {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp(pool) {
   app.use('/api/bookings', createBookingsRouter(pool));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error instanceof BookingError) return res.status(error.status).json({ error: error.message });
     if (error.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Send a valid JSON request.' });
     }

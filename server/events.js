@@ -85,7 +85,6 @@ export function createEventsRouter(pool) {
 
   router.use((error, req, res, next) => {
     if (error instanceof EventInputError) return res.status(400).json({ error: error.message });
-    if (error instanceof BookingError) return res.status(error.status).json({ error: error.message });
     if (error.code === '23505' && error.constraint === 'events_code_unique') {
       return res.status(409).json({ error: 'An event already uses this event code.' });
     }

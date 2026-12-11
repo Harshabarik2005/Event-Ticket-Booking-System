@@ -1,10 +1,12 @@
 import { inTransaction } from './database.js';
 
+const totalPrice = '(total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice"';
+
 export async function findUserBookings(pool, userId) {
   const { rows } = await pool.query(`
     SELECT b.id, b.event_id AS "eventId", e.name AS "eventName", e.starts_at AS "startsAt",
       b.booked_at AS "bookedAt", b.tickets, b.status,
-      (b.total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice",
+      ${totalPrice},
       (b.status = 'confirmed' AND e.starts_at > statement_timestamp()) AS "canCancel"
     FROM bookings AS b
     JOIN events AS e ON e.id = b.event_id
@@ -21,10 +23,7 @@ export async function cancelBooking(pool, bookingId, userId) {
     );
     if (!owned) throw new BookingError(404, 'Booking not found.');
     await lockEventInventory(client, owned.event_id);
-    const { rows: [{ started }] } = await client.query(
-      'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [owned.event_id],
-    );
-    if (started) throw new BookingError(409, 'This event has already started.');
+    await assertEventIsUpcoming(client, owned.event_id);
 
     const { rows: [cancelled] } = await client.query(`
       UPDATE bookings SET status = 'cancelled'
@@ -53,6 +52,13 @@ export async function lockEventInventory(client, eventId) {
   return event;
 }
 
+async function assertEventIsUpcoming(client, eventId) {
+  const { rows: [{ started }] } = await client.query(
+    'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [eventId],
+  );
+  if (started) throw new BookingError(409, 'This event has already started.');
+}
+
 export async function bookTickets(pool, eventId, userId, tickets) {
   if (!Number.isInteger(tickets) || tickets < 1 || tickets > 2147483647) {
     throw new BookingError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
@@ -61,10 +67,7 @@ export async function bookTickets(pool, eventId, userId, tickets) {
   return inTransaction(pool, async client => {
     const event = await lockEventInventory(client, eventId);
     if (!event) throw new BookingError(404, 'Event not found.');
-    const { rows: [{ started }] } = await client.query(
-      'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [eventId],
-    );
-    if (started) throw new BookingError(409, 'This event has already started.');
+    await assertEventIsUpcoming(client, eventId);
     if (event.seats_available === null || event.ticket_price_minor === null) {
       throw new BookingError(409, 'Ticket booking is unavailable for this event.');
     }
@@ -78,7 +81,7 @@ export async function bookTickets(pool, eventId, userId, tickets) {
       INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor)
       VALUES ($1, $2, $3, $4)
       RETURNING id, user_id AS "userId", event_id AS "eventId", tickets, status,
-        booked_at AS "bookedAt", (total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice"
+        booked_at AS "bookedAt", ${totalPrice}
     `, [eventId, userId, tickets, event.ticket_price_minor]);
     return { ...booking, seatsAvailable: inventory.seats_available };
   });
