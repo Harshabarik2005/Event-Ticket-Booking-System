@@ -785,3 +785,17 @@ test('S1: admins reopen a sold-out event and buyers can reserve the new seats', 
   assert.equal(receipts.find(item => item.id === original.id).status, 'confirmed');
   assert.equal(receipts.find(item => item.id === original.id).total_price_minor, '29575');
 });
+
+test('S2: only positive integer seat counts within range are accepted', async () => {
+  const admin = await signInAsAdmin('seat-input-admin@example.org');
+  const event = await publish(admin, eventDetails('RESTOCK-INVALID', { seatsAvailable: 3 }));
+  for (const body of [
+    { seats: 0 }, { seats: -1 }, { seats: 1.5 }, { seats: '2' }, { seats: true },
+    { seats: 2147483648 }, { seats: null }, {}, undefined,
+  ]) {
+    const response = await addSeats(admin, event.id, body);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /whole number/i);
+  }
+  assert.equal(await readInventory(event.id), 3);
+});
