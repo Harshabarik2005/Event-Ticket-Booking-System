@@ -154,3 +154,21 @@ test('D3: only strictly future events appear in the upcoming list', async () => 
   assert.deepEqual(events.map(event => event.name), ['Tomorrow', 'Later']);
   assert.ok(events.every(event => event.id && new Date(event.startsAt) > new Date()));
 });
+
+test('A1: registration cannot grant admin access and promotion changes the stored role', async () => {
+  const credentials = { email: 'first-admin@example.org', password: 'an admin test password' };
+  const registered = await post('/api/auth/register', { ...credentials, role: 'admin' });
+  assert.equal(registered.status, 201);
+  const { user } = await registered.json();
+  const login = await post('/api/auth/login', credentials);
+  const { token } = await login.json();
+  const profile = () => fetch(baseUrl + '/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
+  const regular = await profile();
+  assert.equal(regular.status, 200);
+  assert.deepEqual(await regular.json(), { user: { ...user, role: 'user' } });
+
+  const { promoteAdmin } = await import('../server/admin.js');
+  assert.equal(await promoteAdmin(database.pool, 'missing@example.org'), null);
+  assert.deepEqual(await promoteAdmin(database.pool, ' FIRST-ADMIN@example.org '), { ...user, role: 'admin' });
+  assert.deepEqual(await (await profile()).json(), { user: { ...user, role: 'admin' } });
+});
