@@ -1,0 +1,28 @@
+import { createHash, randomBytes } from 'node:crypto';
+
+function tokenDigest(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export async function issueSession(pool, userId) {
+  const token = randomBytes(32).toString('base64url');
+  await pool.query(
+    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+    [tokenDigest(token), userId],
+  );
+  return token;
+}
+
+export function requireSession(pool) {
+  return async (req, res, next) => {
+    const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(req.get('Authorization') ?? '')?.[1];
+    if (token) {
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+        [tokenDigest(token)],
+      );
+      if (rowCount) return next();
+    }
+    res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
+  };
+}

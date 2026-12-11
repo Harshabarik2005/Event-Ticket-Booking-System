@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { once } from 'node:events';
 import { createApp } from '../server/app.js';
@@ -94,7 +95,6 @@ test('L2: wrong passwords and unknown emails receive the same error and no token
 });
 
 test('L1: valid login issues an expiring bearer token and stores only its digest', async () => {
-  const { createHash } = await import('node:crypto');
   const password = '  exact password  ';
   const register = await post('/api/auth/register', { email: 'signin@example.org', password });
   const { user } = await register.json();
@@ -131,7 +131,8 @@ test('D1: missing, invalid, and expired sessions cannot list events', async () =
   assert.equal((await getEvents()).status, 401);
   assert.equal((await getEvents('a'.repeat(43))).status, 401);
   const token = await signInAs('expired@example.org');
-  await database.pool.query("UPDATE sessions SET expires_at = now() - interval '1 second'");
+  const digest = createHash('sha256').update(token).digest('hex');
+  await database.pool.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [digest]);
   const expired = await getEvents(token);
   assert.equal(expired.status, 401);
   assert.match((await expired.json()).error, /sign in/i);

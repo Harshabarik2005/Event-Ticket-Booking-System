@@ -1,0 +1,48 @@
+import { Router } from 'express';
+import { hashPassword, matchesPassword } from './passwords.js';
+import { issueSession } from './sessions.js';
+
+const invalidCredentials = { error: 'Email or password is incorrect.' };
+
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+export function createAuthRouter(pool) {
+  const router = Router();
+  router.post('/register', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'Use a password between 8 and 128 characters.' });
+    }
+
+    const hash = await hashPassword(password);
+    const { rows: [user] } = await pool.query(`
+      INSERT INTO users (email, password_hash) VALUES ($1, $2)
+      ON CONFLICT (email) DO NOTHING RETURNING id, email
+    `, [email, hash]);
+    if (!user) return res.status(409).json({ error: 'An account already uses this email.' });
+    res.status(201).json({ user });
+  });
+
+  router.post('/login', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!email || typeof password !== 'string' || password.length > 128) {
+      return res.status(401).json(invalidCredentials);
+    }
+
+    const { rows: [user] } = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
+    const matches = await matchesPassword(password, user?.password_hash);
+    if (!user || !matches) return res.status(401).json(invalidCredentials);
+
+    const token = await issueSession(pool, user.id);
+    res.set('Cache-Control', 'no-store').json({ token });
+  });
+
+  return router;
+}

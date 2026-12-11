@@ -22,7 +22,7 @@ A first-time visitor can create an account, sign in, and reach their upcoming ev
 
 - `POST /api/auth/register` accepts `{ "email": "...", "password": "..." }`. Its success response is `{ "user": { "id": "...", "email": "..." } }`.
 - `POST /api/auth/login` accepts the same fields. Its success response is `{ "token": "..." }`.
-- `GET /api/events` accepts `Authorization: Bearer <token>` and returns an array of upcoming event summaries.
+- `GET /api/events` accepts `Authorization: Bearer <token>` and returns upcoming event summaries with `id`, `name`, and ISO 8601 `startsAt` fields, ordered by start time.
 - Error responses use `{ "error": "..." }`. Passwords and stored credentials stay out of responses.
 
 ## Design decisions for this slice
