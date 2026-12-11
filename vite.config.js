@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [tailwindcss()],
     esbuild: { jsx: 'automatic' },
+    optimizeDeps: { include: ['react/jsx-dev-runtime'] },
     server: {
       proxy: { '/api': `http://127.0.0.1:${API_PORT}` },
     },
