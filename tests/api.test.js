@@ -113,3 +113,26 @@ test('L1: valid login issues an expiring bearer token and stores only its digest
   const trimmed = await post('/api/auth/login', { email: user.email, password: password.trim() });
   assert.equal(trimmed.status, 401);
 });
+
+async function signInAs(email) {
+  const credentials = { email, password: 'known password' };
+  assert.equal((await post('/api/auth/register', credentials)).status, 201);
+  const login = await post('/api/auth/login', credentials);
+  assert.equal(login.status, 200);
+  return (await login.json()).token;
+}
+
+function getEvents(token) {
+  const headers = token ? { Authorization: 'Bearer ' + token } : {};
+  return fetch(baseUrl + '/api/events', { headers });
+}
+
+test('D1: missing, invalid, and expired sessions cannot list events', async () => {
+  assert.equal((await getEvents()).status, 401);
+  assert.equal((await getEvents('a'.repeat(43))).status, 401);
+  const token = await signInAs('expired@example.org');
+  await database.pool.query("UPDATE sessions SET expires_at = now() - interval '1 second'");
+  const expired = await getEvents(token);
+  assert.equal(expired.status, 401);
+  assert.match((await expired.json()).error, /sign in/i);
+});
