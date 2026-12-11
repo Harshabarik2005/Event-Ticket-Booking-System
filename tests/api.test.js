@@ -712,3 +712,47 @@ test('C4: two overlapping cancellation requests restore seats once and repeats r
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'cancelled');
 });
+
+test('C2: only the booking owner can cancel, including when the caller is an admin', async () => {
+  const admin = await signInAsAdmin('cancel-privilege-admin@example.org');
+  const owner = await signInAs('cancel-privilege-owner@example.org');
+  const other = await signInAs('cancel-privilege-other@example.org');
+  const event = await publish(admin, eventDetails('CANCEL-PRIVATE', { seatsAvailable: 3 }));
+  const booked = await book(owner, event.id, { tickets: 1 });
+  assert.equal(booked.status, 201);
+  const receipt = await booked.json();
+
+  for (const [token, id] of [
+    [other, receipt.id], [admin, receipt.id],
+    [owner, '00000000-0000-0000-0000-000000000000'], [owner, 'invalid'],
+  ]) {
+    const response = await cancel(token, id);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'Booking not found.' });
+  }
+  assert.equal((await cancel(null, receipt.id)).status, 401);
+  assert.equal(await readInventory(event.id), 2);
+  assert.equal((await readBookings(event.id))[0].status, 'confirmed');
+});
+
+test('C5: a failed inventory update rolls back the cancellation and leaves it retryable', async () => {
+  const admin = await signInAsAdmin('restore-failure-admin@example.org');
+  const owner = await signInAs('restore-failure-owner@example.org');
+  const event = await publish(admin, eventDetails('CANCEL-ROLLBACK', { seatsAvailable: 3 }));
+  const booked = await book(owner, event.id, { tickets: 2 });
+  assert.equal(booked.status, 201);
+  const receipt = await booked.json();
+  await database.pool.query(
+    'ALTER TABLE events ADD CONSTRAINT test_reject_seat_restoration CHECK (seats_available <> 3) NOT VALID',
+  );
+  try {
+    assert.equal((await cancel(owner, receipt.id)).status, 500);
+    assert.equal(await readInventory(event.id), 1);
+    assert.equal((await readBookings(event.id))[0].status, 'confirmed');
+  } finally {
+    await database.pool.query('ALTER TABLE events DROP CONSTRAINT test_reject_seat_restoration');
+  }
+  assert.equal((await cancel(owner, receipt.id)).status, 200);
+  assert.equal(await readInventory(event.id), 3);
+  assert.equal((await readBookings(event.id))[0].status, 'cancelled');
+});
