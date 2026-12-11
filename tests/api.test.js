@@ -61,3 +61,22 @@ test('R2: registration rejects invalid details without creating accounts', async
   const after = await database.pool.query('SELECT count(*) FROM users');
   assert.deepEqual(after.rows, before.rows);
 });
+
+test('R3: equivalent email addresses identify one account even under concurrent registration', async () => {
+  const credentials = { email: 'Duplicate@example.org', password: 'original password' };
+  const original = await post('/api/auth/register', credentials);
+  assert.equal(original.status, 201);
+  const originalHash = await database.pool.query('SELECT password_hash FROM users WHERE email = $1', ['duplicate@example.org']);
+  const duplicate = await post('/api/auth/register', {
+    email: '  DUPLICATE@example.org ', password: 'replacement password',
+  });
+  assert.equal(duplicate.status, 409);
+  assert.match((await duplicate.json()).error, /account|email/i);
+  const currentHash = await database.pool.query('SELECT password_hash FROM users WHERE email = $1', ['duplicate@example.org']);
+  assert.deepEqual(currentHash.rows, originalHash.rows);
+  const competing = await Promise.all([
+    post('/api/auth/register', { ...credentials, email: 'race@example.org' }),
+    post('/api/auth/register', { ...credentials, email: ' Race@Example.org ' }),
+  ]);
+  assert.deepEqual(competing.map(response => response.status).sort(), [201, 409]);
+});
