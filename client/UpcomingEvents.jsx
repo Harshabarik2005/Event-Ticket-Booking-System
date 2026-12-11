@@ -5,7 +5,7 @@ import { EventEditor } from './EventEditor.jsx';
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
-function EventCard({ event, onEdit }) {
+function EventCard({ event, onEdit, onDelete, deleting }) {
   return (
     <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -21,9 +21,12 @@ function EventCard({ event, onEdit }) {
           .filter(Boolean).join(' · ')}
       </p>
       {onEdit && (
-        <button type="button" onClick={() => onEdit(event)} className="mt-4 font-semibold text-emerald-800 underline underline-offset-4">
-          Edit
-        </button>
+        <div className="mt-4 flex gap-5">
+          <button type="button" disabled={deleting} onClick={() => onEdit(event)}
+            className="font-semibold text-emerald-800 underline underline-offset-4">Edit</button>
+          <button type="button" disabled={deleting} onClick={() => onDelete(event)}
+            className="font-semibold text-red-800 underline underline-offset-4 disabled:opacity-60">Delete</button>
+        </div>
       )}
     </article>
   );
@@ -35,6 +38,8 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   const [error, setError] = useState('');
   const [editor, setEditor] = useState(null);
   const [notice, setNotice] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -65,6 +70,22 @@ export function UpcomingEvents({ token, onSessionExpired }) {
     setRevision(revision => revision + 1);
   }
 
+  async function remove(event) {
+    if (!window.confirm('Delete ' + event.name + '?')) return;
+    setDeleteError('');
+    setNotice('');
+    setDeleting(true);
+    try {
+      await authorizedRequest(token, '/api/events/' + event.id, { method: 'DELETE' });
+      saved('Event deleted.');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onSessionExpired();
+      else setDeleteError(error instanceof ApiError ? error.message : 'Could not delete the event. Try again.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <section className="mx-auto max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -76,6 +97,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
         )}
       </div>
       {notice && <p role="status" className="mt-4 text-emerald-800">{notice}</p>}
+      {deleteError && <p role="alert" className="mt-4 text-red-800">{deleteError}</p>}
       {editor && (
         <EventEditor key={editor.id ?? 'new'} token={token} record={editor}
           onCancel={() => setEditor(null)} onSaved={saved} onSessionExpired={onSessionExpired} />
@@ -87,7 +109,8 @@ export function UpcomingEvents({ token, onSessionExpired }) {
           <p className="rounded-2xl border border-stone-200 bg-white p-6 text-lg font-semibold text-stone-700">No upcoming events yet.</p>
         )}
         {!error && events?.map(event => (
-          <EventCard event={event} key={event.id} onEdit={role === 'admin' ? setEditor : undefined} />
+          <EventCard event={event} key={event.id} onEdit={role === 'admin' ? setEditor : undefined}
+            onDelete={remove} deleting={deleting} />
         ))}
       </div>
     </section>
