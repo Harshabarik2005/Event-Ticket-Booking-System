@@ -92,3 +92,24 @@ test('L2: wrong passwords and unknown emails receive the same error and no token
   assert.deepEqual(error, { error: 'Email or password is incorrect.' });
   assert.deepEqual(await unknown.json(), error);
 });
+
+test('L1: valid login issues an expiring bearer token and stores only its digest', async () => {
+  const { createHash } = await import('node:crypto');
+  const password = '  exact password  ';
+  const register = await post('/api/auth/register', { email: 'signin@example.org', password });
+  const { user } = await register.json();
+  const login = await post('/api/auth/login', { email: ' SIGNIN@example.org ', password });
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  assert.match(token, /^[a-zA-Z0-9_-]{43}$/);
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const { rows } = await database.pool.query(
+    'SELECT token_hash, user_id, expires_at FROM sessions WHERE user_id = $1', [user.id],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].token_hash, tokenHash);
+  assert.ok(rows[0].expires_at > new Date(Date.now() + 59 * 60 * 1000));
+  assert.ok(rows[0].expires_at <= new Date(Date.now() + 60 * 60 * 1000));
+  const trimmed = await post('/api/auth/login', { email: user.email, password: password.trim() });
+  assert.equal(trimmed.status, 401);
+});
