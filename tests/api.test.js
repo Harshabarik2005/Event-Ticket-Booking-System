@@ -136,3 +136,10 @@ test('D1: missing, invalid, and expired sessions cannot list events', async () =
   assert.equal(expired.status, 401);
   assert.match((await expired.json()).error, /sign in/i);
 });
+
+test('D2: a signed-in user receives an empty array when there are no events', async () => {
+  const token = await signInAs('empty-events@example.org');
+  const response = await getEvents(token);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+});
