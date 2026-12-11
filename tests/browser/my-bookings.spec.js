@@ -64,3 +64,23 @@ test('History cancel confirms cancellation, preserves the receipt, and refreshes
   await page.getByRole('link', { name: 'Events', exact: true }).click();
   await expect(eventCard).toContainText('3 seats');
 });
+
+test('History conflict shows that another tab cancelled the booking and refreshes its status', async ({ page }) => {
+  const owner = await registerBuyer(page.request, 'history-conflict-browser@example.org');
+  const { event, token, booking } = await bookFor(page, owner, 'HISTORY-UI-CONFLICT', 'Gallery concert');
+  await signIn(page, owner);
+  await openHistory(page);
+
+  const receipt = page.getByRole('article', { name: event.name });
+  const cancellation = receipt.getByRole('button', { name: 'Cancel booking' });
+  await expect(cancellation).toBeVisible();
+  const fromOtherTab = await page.request.post('/api/bookings/' + booking.id + '/cancel', {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  expect(fromOtherTab.status()).toBe(200);
+  page.once('dialog', dialog => dialog.accept());
+  await cancellation.click();
+  await expect(page.getByRole('alert')).toHaveText('This booking has already been cancelled.');
+  await expect(receipt.getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(cancellation).toHaveCount(0);
+});
