@@ -172,3 +172,52 @@ test('A1: registration cannot grant admin access and promotion changes the store
   assert.deepEqual(await promoteAdmin(database.pool, ' FIRST-ADMIN@example.org '), { ...user, role: 'admin' });
   assert.deepEqual(await (await profile()).json(), { user: { ...user, role: 'admin' } });
 });
+
+async function signInAsAdmin(email) {
+  const credentials = { email, password: 'an admin test password' };
+  assert.equal((await post('/api/auth/register', credentials)).status, 201);
+  const { promoteAdmin } = await import('../server/admin.js');
+  await promoteAdmin(database.pool, email);
+  const response = await post('/api/auth/login', credentials);
+  assert.equal(response.status, 200);
+  return (await response.json()).token;
+}
+
+function eventRequest(method, path, token, body) {
+  const headers = token ? { Authorization: 'Bearer ' + token } : {};
+  if (body) headers['Content-Type'] = 'application/json';
+  return fetch(baseUrl + '/api/events' + path, {
+    method, headers, body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+function eventDetails(code, changes = {}) {
+  return {
+    code, name: 'Riverside Jazz', venue: 'Main Hall', category: 'Concert',
+    startsAt: new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString(),
+    ticketPrice: 295.75, seatsAvailable: 40, ...changes,
+  };
+}
+
+async function publish(token, details) {
+  const response = await eventRequest('POST', '', token, details);
+  assert.equal(response.status, 201);
+  return response.json();
+}
+
+test('E1: an admin publishes an event that a signed-in visitor can browse', async () => {
+  const admin = await signInAsAdmin('publish-admin@example.org');
+  const visitor = await signInAs('publish-visitor@example.org');
+  const details = eventDetails('  jazz_01  ');
+  const saved = await publish(admin, details);
+  assert.match(saved.id, /^[a-f\d-]{36}$/);
+  assert.deepEqual(saved, { ...details, id: saved.id, code: 'JAZZ_01' });
+  const catalog = await getEvents(visitor);
+  assert.equal(catalog.status, 200);
+  assert.deepEqual((await catalog.json()).find(event => event.id === saved.id), saved);
+
+  assert.equal((await eventRequest('POST', '', visitor, eventDetails('FORBIDDEN'))).status, 403);
+  assert.equal((await eventRequest('POST', '', null, eventDetails('ANONYMOUS'))).status, 401);
+  const { rows } = await database.pool.query("SELECT code FROM events WHERE code IN ('FORBIDDEN', 'ANONYMOUS')");
+  assert.deepEqual(rows, []);
+});
