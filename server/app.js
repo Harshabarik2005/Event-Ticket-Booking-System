@@ -48,6 +48,17 @@ export function createApp(pool) {
     );
     res.set('Cache-Control', 'no-store').json({ token });
   });
+  app.get('/api/events', async (req, res, next) => {
+    const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(req.get('Authorization') ?? '')?.[1];
+    if (token) {
+      const { rowCount } = await pool.query(
+        'SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+        [tokenDigest(token)],
+      );
+      if (rowCount) return next();
+    }
+    res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
+  });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.type === 'entity.parse.failed') {
