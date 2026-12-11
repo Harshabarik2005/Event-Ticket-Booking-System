@@ -1,4 +1,14 @@
+export class BookingError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function bookTickets(pool, eventId, userId, tickets) {
+  if (!Number.isInteger(tickets) || tickets < 1 || tickets > 2147483647) {
+    throw new BookingError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
