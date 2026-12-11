@@ -79,3 +79,33 @@ test('U2 delete: confirmation controls whether an event is removed', async ({ pa
   await expect(card).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Event deleted.');
 });
+
+test('U1 browse: a user filters upcoming events, clears filters, and sees no admin controls', async ({ page }) => {
+  const concert = await publishViaApi(page, 'BROWSER-FILTER-JAZZ', 'Northside Jazz', { venue: 'North Hall' });
+  const talk = await publishViaApi(page, 'BROWSER-FILTER-TALK', 'Morning Talk', { category: 'Conference' });
+  const credentials = { email: 'catalog-visitor@example.org', password: 'a catalog test password' };
+  expect((await page.request.post('/api/auth/register', { data: credentials })).status()).toBe(201);
+  const profile = page.waitForResponse('**/api/auth/me');
+  await signIn(page, credentials);
+  await profile;
+  const jazz = page.getByRole('article', { name: concert.name });
+  const morning = page.getByRole('article', { name: talk.name });
+  await expect(jazz).toBeVisible();
+  await expect(morning).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create event' })).toHaveCount(0);
+  await expect(jazz.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(jazz.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+
+  await page.getByText('Filter events', { exact: true }).click();
+  await page.getByLabel('Filter by venue').fill('north');
+  await page.getByLabel('Minimum price').fill('125.50');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(jazz).toBeVisible();
+  await expect(morning).toHaveCount(0);
+  await page.getByLabel('Filter by venue').fill('somewhere else');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.getByText('No events match these filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(morning).toBeVisible();
+  await expect(jazz).toBeVisible();
+});
