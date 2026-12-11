@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
 import { EventInputError, eventValues } from './event-input.js';
+import { upcomingQuery } from './event-search.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
@@ -17,6 +18,14 @@ export function createEventsRouter(pool) {
     const { rows } = await pool.query(`
       SELECT ${eventColumns} FROM events WHERE starts_at > now() ORDER BY starts_at, id
     `);
+    res.json(rows);
+  });
+
+  router.get('/search', async (req, res) => {
+    const { where, values } = upcomingQuery(req.query);
+    const { rows } = await pool.query(`
+      SELECT ${eventColumns} FROM events WHERE ${where} ORDER BY starts_at, id
+    `, values);
     res.json(rows);
   });
 
