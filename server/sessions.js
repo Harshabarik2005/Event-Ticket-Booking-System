@@ -17,11 +17,16 @@ export function requireSession(pool) {
   return async (req, res, next) => {
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/i.exec(req.get('Authorization') ?? '')?.[1];
     if (token) {
-      const { rowCount } = await pool.query(
-        'SELECT 1 FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+      const { rows: [user] } = await pool.query(
+        `SELECT users.id, users.email, users.role FROM sessions
+         JOIN users ON users.id = sessions.user_id
+         WHERE sessions.token_hash = $1 AND sessions.expires_at > now()`,
         [tokenDigest(token)],
       );
-      if (rowCount) return next();
+      if (user) {
+        req.user = user;
+        return next();
+      }
     }
     res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
   };

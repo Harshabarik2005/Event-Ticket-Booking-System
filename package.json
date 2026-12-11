@@ -11,6 +11,7 @@
     "dev:web": "vite",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/start.js",
+    "admin:promote": "node --env-file-if-exists=.env server/promote-admin.js",
     "test": "npm run test:api && npm run test:browser",
     "test:api": "node --env-file-if-exists=.env --test tests/api.test.js",
     "test:browser": "playwright test"

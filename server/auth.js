@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { hashPassword, matchesPassword } from './passwords.js';
-import { issueSession } from './sessions.js';
+import { issueSession, requireSession } from './sessions.js';
 
 const invalidCredentials = { error: 'Email or password is incorrect.' };
 
@@ -44,5 +44,8 @@ export function createAuthRouter(pool) {
     res.set('Cache-Control', 'no-store').json({ token });
   });
 
+  router.get('/me', requireSession(pool), (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ user: req.user });
+  });
   return router;
 }
