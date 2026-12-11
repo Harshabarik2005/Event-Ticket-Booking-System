@@ -638,3 +638,27 @@ test('H2: an empty history returns an empty array and anonymous requests get 401
   assert.deepEqual(await response.json(), []);
   assert.equal((await bookingRequest('me', null)).status, 401);
 });
+
+function cancel(token, bookingId) {
+  return bookingRequest(bookingId + '/cancel', token, 'POST');
+}
+
+test('C1: the owner cancels a booking, restores its tickets, and keeps the original record', async () => {
+  const admin = await signInAsAdmin('cancel-admin@example.org');
+  const owner = await signInAs('cancel-owner@example.org');
+  const event = await publish(admin, eventDetails('CANCEL-OWNER', { seatsAvailable: 3 }));
+  const booked = await book(owner, event.id, { tickets: 2 });
+  assert.equal(booked.status, 201);
+  const receipt = await booked.json();
+  assert.equal(await readInventory(event.id), 1);
+
+  const response = await cancel(owner, receipt.id);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: receipt.id, status: 'cancelled' });
+  assert.equal(await readInventory(event.id), 3);
+  assert.deepEqual(await (await bookingRequest('me', owner)).json(), [{
+    id: receipt.id, eventId: event.id, eventName: event.name, startsAt: event.startsAt,
+    bookedAt: receipt.bookedAt, tickets: 2, totalPrice: receipt.totalPrice,
+    status: 'cancelled', canCancel: false,
+  }]);
+});
