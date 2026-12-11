@@ -553,3 +553,39 @@ test('T7b: an admin edit waiting on a concurrent reservation cannot overwrite it
   assert.equal(events.find(entry => entry.id === event.id).name, details.name);
   assert.equal((await readBookings(event.id)).length, 1);
 });
+
+test('T6: a failed booking insert rolls back the seat decrement', async () => {
+  const admin = await signInAsAdmin('rollback-admin@example.org');
+  const buyer = await signInAs('rollback-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-ROLLBACK', { seatsAvailable: 3 }));
+  await database.pool.query('ALTER TABLE bookings ADD CONSTRAINT test_reject_booking_write CHECK (tickets <> 2) NOT VALID');
+  try {
+    const response = await book(buyer, event.id, { tickets: 2 });
+    assert.equal(response.status, 500);
+    assert.equal(await readInventory(event.id), 3);
+    assert.deepEqual(await readBookings(event.id), []);
+  } finally {
+    await database.pool.query('ALTER TABLE bookings DROP CONSTRAINT test_reject_booking_write');
+  }
+});
+
+test('T4 lock: booking checks the database clock after the inventory lock is available', async () => {
+  const admin = await signInAsAdmin('start-lock-admin@example.org');
+  const buyer = await signInAs('start-lock-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-START-LOCK', { seatsAvailable: 1 }));
+  const { rows: [{ start }] } = await database.pool.query(
+    "UPDATE events SET starts_at = clock_timestamp() + interval '3 seconds' WHERE id = $1 RETURNING starts_at AS start",
+    [event.id],
+  );
+  const [response] = await contendForEvent(event.id, [
+    () => book(buyer, event.id, { tickets: 1 }),
+  ], async gate => {
+    const { rows: [{ upcoming }] } = await gate.query('SELECT clock_timestamp() < $1::timestamptz AS upcoming', [start]);
+    assert.equal(upcoming, true);
+    await gate.query("SELECT pg_sleep_until($1::timestamptz + interval '5 milliseconds')", [start]);
+  });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /started/i);
+  assert.equal(await readInventory(event.id), 1);
+  assert.deepEqual(await readBookings(event.id), []);
+});
