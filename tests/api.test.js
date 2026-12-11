@@ -662,3 +662,30 @@ test('C1: the owner cancels a booking, restores its tickets, and keeps the origi
     status: 'cancelled', canCancel: false,
   }]);
 });
+
+test('C3: the database clock is checked after acquiring the lock, preserving a booking whose event starts', async () => {
+  const admin = await signInAsAdmin('cancel-cutoff-admin@example.org');
+  const owner = await signInAs('cancel-cutoff-owner@example.org');
+  const event = await publish(admin, eventDetails('CANCEL-CUTOFF', { seatsAvailable: 2 }));
+  const booked = await book(owner, event.id, { tickets: 1 });
+  assert.equal(booked.status, 201);
+  const receipt = await booked.json();
+  const { rows: [timing] } = await database.pool.query(
+    "UPDATE events SET starts_at = clock_timestamp() + interval '3 seconds' WHERE id = $1 RETURNING starts_at AS start",
+    [event.id],
+  );
+  const [response] = await contendForEvent(event.id, [() => cancel(owner, receipt.id)], async gate => {
+    const { rows: [{ upcoming }] } = await gate.query(
+      'SELECT clock_timestamp() < $1::timestamptz AS upcoming', [timing.start],
+    );
+    assert.equal(upcoming, true);
+    await gate.query("SELECT pg_sleep_until($1::timestamptz + interval '5 milliseconds')", [timing.start]);
+  });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /already started/i);
+  assert.equal(await readInventory(event.id), 1);
+  assert.equal((await readBookings(event.id))[0].status, 'confirmed');
+  const [history] = await (await bookingRequest('me', owner)).json();
+  assert.equal(history.status, 'confirmed');
+  assert.equal(history.canCancel, false);
+});
