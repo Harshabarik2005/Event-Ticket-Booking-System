@@ -389,3 +389,17 @@ test('T1: booking stores the buyer, quantity, total and timestamp and decrements
   assert.equal(stored.booked_at.toISOString(), receipt.bookedAt);
   assert.equal(stored.status, 'confirmed');
 });
+
+test('T2: invalid ticket counts return 400 and leave inventory and bookings alone', async () => {
+  const admin = await signInAsAdmin('quantity-admin@example.org');
+  const buyer = await signInAs('quantity-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-QUANTITY', { seatsAvailable: 3 }));
+  for (const body of [undefined, {}, { tickets: null }, { tickets: 0 }, { tickets: -1 },
+    { tickets: 1.5 }, { tickets: '1' }, { tickets: true }, { tickets: 2147483648 }]) {
+    const response = await book(buyer, event.id, body);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /tickets|whole number/i);
+  }
+  assert.equal(await readInventory(event.id), 3);
+  assert.deepEqual(await readBookings(event.id), []);
+});
