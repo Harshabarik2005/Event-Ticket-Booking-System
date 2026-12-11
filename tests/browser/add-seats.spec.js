@@ -38,3 +38,22 @@ test('Add seats reopens a sold-out card and a regular buyer can reserve the new 
   await expect(page.getByText(/Booking confirmed for One More Set/)).toBeVisible();
   await expect(card).toContainText('Sold out');
 });
+
+test('The add-seats form shows a capacity conflict and accepts a corrected quantity', async ({ page }) => {
+  const max = 2147483647;
+  const event = await publishViaApi(page, 'RESTOCK-UI-LIMIT', 'Capacity showcase', { seatsAvailable: max - 1 });
+  await signIn(page, browserAdmin);
+  const card = page.getByRole('article', { name: event.name });
+  await card.getByRole('button', { name: 'Add seats' }).click();
+  const form = page.getByRole('region', { name: 'Add seats for Capacity showcase' });
+  const quantity = form.getByLabel('Seats to add');
+  await quantity.fill('2');
+  await form.getByRole('button', { name: 'Add seats', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('capacity cannot exceed');
+  await expect(card).toContainText((max - 1) + ' seats');
+
+  await quantity.fill('1');
+  await form.getByRole('button', { name: 'Add seats', exact: true }).click();
+  await expect(page.getByText('Seats added. ' + max + ' seats available.')).toBeVisible();
+  await expect(card).toContainText(max + ' seats');
+});
