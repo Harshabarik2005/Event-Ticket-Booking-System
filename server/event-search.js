@@ -30,6 +30,12 @@ export function upcomingQuery(query) {
   const toDate = filterDate(query.toDate, 'To date');
   const minPrice = filterPrice(query.minPrice, 'Minimum price');
   const maxPrice = filterPrice(query.maxPrice, 'Maximum price');
+  if (fromDate && toDate && fromDate > toDate) {
+    throw new EventInputError('From date must be on or before to date.');
+  }
+  if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
+    throw new EventInputError('Minimum price must be at or below maximum price.');
+  }
 
   const conditions = ['starts_at > now()'];
   const values = [];
