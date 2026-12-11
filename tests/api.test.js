@@ -298,3 +298,35 @@ test('E5: only admins can delete an event and missing event IDs return 404', asy
   assert.equal((await eventRequest('DELETE', '/not-a-uuid', token)).status, 404);
   assert.ok(!(await (await getEvents(visitor)).json()).some(entry => entry.id === event.id));
 });
+
+function searchEvents(token, filters) {
+  return eventRequest('GET', '/search?' + new URLSearchParams(filters), token);
+}
+
+test('B2: upcoming search combines text, UTC date, and inclusive price filters', async () => {
+  const admin = await signInAsAdmin('search-admin@example.org');
+  const visitor = await signInAs('search-visitor@example.org');
+  const tomorrow = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const after = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+  const details = { name: 'Harbor 100% Jazz', venue: 'North Hall', category: 'Concert', ticketPrice: 500 };
+  const match = await publish(admin, eventDetails('FILTER-MATCH', { ...details, startsAt: tomorrow + 'T23:59:59.999Z' }));
+  await publish(admin, eventDetails('FILTER-DATE', { ...details, startsAt: after + 'T00:00:00Z' }));
+  await publish(admin, eventDetails('FILTER-PRICE', { ...details, startsAt: tomorrow + 'T10:00:00Z', ticketPrice: 499.99 }));
+  await publish(admin, eventDetails('FILTER-VENUE', { ...details, startsAt: tomorrow + 'T10:00:00Z', venue: 'South Hall' }));
+  await publish(admin, eventDetails('FILTER-CATEGORY', { ...details, startsAt: tomorrow + 'T10:00:00Z', category: 'Concert Series' }));
+  await publish(admin, eventDetails('FILTER-NAME', { ...details, startsAt: tomorrow + 'T10:00:00Z', name: 'Harbor 100X Jazz' }));
+  await publish(admin, eventDetails('FILTER-PAST', { ...details, startsAt: '2001-10-01T00:00:00Z' }));
+
+  const filters = { name: '100%', venue: ' NORTH ', category: 'concert', fromDate: tomorrow,
+    toDate: tomorrow, minPrice: '500', maxPrice: '500' };
+  const response = await searchEvents(visitor, filters);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [match]);
+  assert.equal((await searchEvents(null, filters)).status, 401);
+  const named = await (await searchEvents(visitor, { name: 'harbor' })).json();
+  assert.equal(named.some(event => event.code === 'FILTER-PAST'), false);
+  assert.equal(named.filter(event => event.code.startsWith('FILTER-')).length, 6);
+  const oneSided = await (await searchEvents(visitor, { fromDate: after, minPrice: '500' })).json();
+  assert.ok(oneSided.some(event => event.code === 'FILTER-DATE'));
+  assert.ok(!oneSided.some(event => event.id === match.id));
+});
