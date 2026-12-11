@@ -297,6 +297,7 @@ test('E5: only admins can delete an event and missing event IDs return 404', asy
   assert.equal((await eventRequest('PUT', path, token, details)).status, 404);
   assert.equal((await eventRequest('DELETE', '/not-a-uuid', token)).status, 404);
   assert.ok(!(await (await getEvents(visitor)).json()).some(entry => entry.id === event.id));
+  assert.ok(!(await (await searchEvents(visitor, { name: details.name })).json()).some(entry => entry.id === event.id));
 });
 
 function searchEvents(token, filters) {
@@ -323,6 +324,7 @@ test('B2: upcoming search combines text, UTC date, and inclusive price filters',
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [match]);
   assert.equal((await searchEvents(null, filters)).status, 401);
+  assert.deepEqual(await (await searchEvents(visitor, {})).json(), await (await getEvents(visitor)).json());
   const named = await (await searchEvents(visitor, { name: 'harbor' })).json();
   assert.equal(named.some(event => event.code === 'FILTER-PAST'), false);
   assert.equal(named.filter(event => event.code.startsWith('FILTER-')).length, 6);

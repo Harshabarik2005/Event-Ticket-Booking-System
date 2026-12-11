@@ -9,24 +9,31 @@ const eventColumns = `
 `;
 
 const eventIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const missingEvent = { error: 'Event not found.' };
+
+function requireEventId(req, res, next) {
+  if (eventIdPattern.test(req.params.id)) return next();
+  res.status(404).json(missingEvent);
+}
+
+async function findUpcoming(pool, filters = {}) {
+  const { where, values } = upcomingQuery(filters);
+  const { rows } = await pool.query(`
+    SELECT ${eventColumns} FROM events WHERE ${where} ORDER BY starts_at, id
+  `, values);
+  return rows;
+}
 
 export function createEventsRouter(pool) {
   const router = Router();
   router.use(requireSession(pool));
 
   router.get('/', async (req, res) => {
-    const { rows } = await pool.query(`
-      SELECT ${eventColumns} FROM events WHERE starts_at > now() ORDER BY starts_at, id
-    `);
-    res.json(rows);
+    res.json(await findUpcoming(pool));
   });
 
   router.get('/search', async (req, res) => {
-    const { where, values } = upcomingQuery(req.query);
-    const { rows } = await pool.query(`
-      SELECT ${eventColumns} FROM events WHERE ${where} ORDER BY starts_at, id
-    `, values);
-    res.json(rows);
+    res.json(await findUpcoming(pool, req.query));
   });
 
   router.post('/', requireAdmin, async (req, res) => {
@@ -38,23 +45,20 @@ export function createEventsRouter(pool) {
     res.status(201).json(event);
   });
 
-  router.put('/:id', requireAdmin, async (req, res) => {
+  router.put('/:id', requireAdmin, requireEventId, async (req, res) => {
     const { id } = req.params;
-    if (!eventIdPattern.test(id)) return res.status(404).json({ error: 'Event not found.' });
     const { rows: [event] } = await pool.query(`
       UPDATE events SET code = $1, name = $2, venue = $3, category = $4,
         starts_at = $5, ticket_price_minor = $6, seats_available = $7
       WHERE id = $8 RETURNING ${eventColumns}
     `, [...eventValues(req.body), id]);
-    if (!event) return res.status(404).json({ error: 'Event not found.' });
+    if (!event) return res.status(404).json(missingEvent);
     res.json(event);
   });
 
-  router.delete('/:id', requireAdmin, async (req, res) => {
-    const { id } = req.params;
-    if (!eventIdPattern.test(id)) return res.status(404).json({ error: 'Event not found.' });
-    const { rowCount } = await pool.query('DELETE FROM events WHERE id = $1', [id]);
-    if (!rowCount) return res.status(404).json({ error: 'Event not found.' });
+  router.delete('/:id', requireAdmin, requireEventId, async (req, res) => {
+    const { rowCount } = await pool.query('DELETE FROM events WHERE id = $1', [req.params.id]);
+    if (!rowCount) return res.status(404).json(missingEvent);
     res.status(204).end();
   });
 
