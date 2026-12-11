@@ -598,3 +598,43 @@ test('T1 precision: the largest supported total retains every paise', async () =
   assert.equal(response.status, 201);
   assert.equal((await response.json()).totalPrice, '21474836448525163.53');
 });
+
+function bookingRequest(path, token, method = 'GET') {
+  const headers = token ? { Authorization: 'Bearer ' + token } : {};
+  return fetch(baseUrl + '/api/bookings/' + path, { method, headers });
+}
+
+test('H1: only the current buyer sees their bookings, ordered newest first, at the original prices', async () => {
+  const admin = await signInAsAdmin('history-admin@example.org');
+  const owner = await signInAs('history-owner@example.org');
+  const other = await signInAs('history-other@example.org');
+  const details = eventDetails('HISTORY-SHOW', { seatsAvailable: 10, ticketPrice: 295.75 });
+  const event = await publish(admin, details);
+  const older = await book(owner, event.id, { tickets: 2 });
+  assert.equal(older.status, 201);
+  const first = await older.json();
+  const otherBooking = await book(other, event.id, { tickets: 1 });
+  assert.equal(otherBooking.status, 201);
+  const newer = await book(owner, event.id, { tickets: 1 });
+  assert.equal(newer.status, 201);
+  const second = await newer.json();
+  assert.equal((await eventRequest('PUT', '/' + event.id, admin, {
+    ...details, name: 'Riverside Jazz Finale', seatsAvailable: 6, ticketPrice: 500,
+  })).status, 200);
+
+  const response = await bookingRequest('me', owner);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [second, first].map(receipt => ({
+    id: receipt.id, eventId: event.id, eventName: 'Riverside Jazz Finale', startsAt: event.startsAt,
+    bookedAt: receipt.bookedAt, tickets: receipt.tickets, totalPrice: receipt.totalPrice,
+    status: 'confirmed', canCancel: true,
+  })));
+});
+
+test('H2: an empty history returns an empty array and anonymous requests get 401', async () => {
+  const owner = await signInAs('history-empty@example.org');
+  const response = await bookingRequest('me', owner);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+  assert.equal((await bookingRequest('me', null)).status, 401);
+});
