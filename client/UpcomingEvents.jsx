@@ -1,18 +1,49 @@
 import { useEffect, useState } from 'react';
-import { ApiError, request } from './api.js';
+import { ApiError, authorizedRequest } from './api.js';
+import { EventEditor } from './EventEditor.jsx';
 
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+
+function EventCard({ event }) {
+  return (
+    <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-xl font-bold text-emerald-950">{event.name}</h2>
+        {event.ticketPrice !== null && <p className="font-semibold text-emerald-900">{currency.format(event.ticketPrice)}</p>}
+      </div>
+      <p className="mt-1 text-sm text-stone-600">{[event.category, event.venue].filter(Boolean).join(' · ')}</p>
+      <time dateTime={event.startsAt} className="mt-3 block text-sm text-stone-700">
+        {eventDate.format(new Date(event.startsAt))}
+      </time>
+      <p className="mt-3 text-sm text-stone-600">
+        {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && event.seatsAvailable + ' seats']
+          .filter(Boolean).join(' · ')}
+      </p>
+    </article>
+  );
+}
 
 export function UpcomingEvents({ token, onSessionExpired }) {
+  const [role, setRole] = useState(null);
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
+  const [editor, setEditor] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    request('/api/events', {
-      headers: { Authorization: 'Bearer ' + token },
-      signal: controller.signal,
-    }).then(setEvents).catch(error => {
+    authorizedRequest(token, '/api/auth/me', { signal: controller.signal })
+      .then(profile => setRole(profile.user.role))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    authorizedRequest(token, '/api/events', { signal: controller.signal }).then(setEvents).catch(error => {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) {
         onSessionExpired();
@@ -21,29 +52,33 @@ export function UpcomingEvents({ token, onSessionExpired }) {
       setError('Could not load events. Try refreshing the page.');
     });
     return () => controller.abort();
-  }, [token, onSessionExpired]);
+  }, [token, onSessionExpired, revision]);
+
+  function saved(message) {
+    setEditor(false);
+    setNotice(message);
+    setRevision(revision => revision + 1);
+  }
 
   return (
     <section className="mx-auto max-w-3xl">
-      <h1 className="text-4xl font-bold tracking-tight text-emerald-950 sm:text-5xl">Upcoming events</h1>
-      <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-9">
-        {error && <p role="alert" className="text-red-800">{error}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-4xl font-bold tracking-tight text-emerald-950 sm:text-5xl">Upcoming events</h1>
+        {role === 'admin' && !editor && (
+          <button type="button" onClick={() => setEditor(true)} className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white">
+            Create event
+          </button>
+        )}
+      </div>
+      {notice && <p role="status" className="mt-4 text-emerald-800">{notice}</p>}
+      {editor && <EventEditor token={token} onCancel={() => setEditor(false)} onSaved={saved} onSessionExpired={onSessionExpired} />}
+      <div className="mt-8 space-y-4">
+        {error && <p role="alert" className="rounded-2xl border border-stone-200 bg-white p-6 text-red-800">{error}</p>}
         {!error && events === null && <p role="status">Loading upcoming events…</p>}
-        {events?.length === 0 && (
-          <p className="text-lg font-semibold text-stone-700">No upcoming events yet.</p>
+        {!error && events?.length === 0 && (
+          <p className="rounded-2xl border border-stone-200 bg-white p-6 text-lg font-semibold text-stone-700">No upcoming events yet.</p>
         )}
-        {events?.length > 0 && (
-          <ul className="divide-y divide-stone-200">
-            {events.map(event => (
-              <li key={event.id} className="py-3">
-                <h2 className="text-lg font-semibold">{event.name}</h2>
-                <time dateTime={event.startsAt} className="text-sm text-stone-600">
-                  {eventDate.format(new Date(event.startsAt))}
-                </time>
-              </li>
-            ))}
-          </ul>
-        )}
+        {!error && events?.map(event => <EventCard event={event} key={event.id} />)}
       </div>
     </section>
   );

@@ -21,3 +21,12 @@ export function sendCredentials(action, credentials) {
     body: JSON.stringify(credentials),
   });
 }
+
+export function authorizedRequest(token, path, { method = 'GET', body, signal } = {}) {
+  const headers = { Authorization: 'Bearer ' + token };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  return request(path, {
+    method, headers, signal,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
