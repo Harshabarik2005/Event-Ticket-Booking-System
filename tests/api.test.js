@@ -826,3 +826,28 @@ test('S4: seat additions require configured inventory and check the start time a
   assert.match((await unavailable.json()).error, /configured|inventory/i);
   assert.equal(await readInventory(legacy.id), null);
 });
+
+test('S5: additions respect total capacity and reserve room for cancellation', async () => {
+  const max = 2147483647;
+  const admin = await signInAsAdmin('seat-limit-admin@example.org');
+  const buyer = await signInAs('seat-limit-buyer@example.org');
+  const event = await publish(admin, eventDetails('RESTOCK-LIMIT', { seatsAvailable: max - 2 }));
+  const earlier = await book(buyer, event.id, { tickets: 2 });
+  assert.equal(earlier.status, 201);
+  assert.equal((await cancel(buyer, (await earlier.json()).id)).status, 200);
+  const active = await book(buyer, event.id, { tickets: 2 });
+  assert.equal(active.status, 201);
+
+  const exact = await addSeats(admin, event.id, { seats: 2 });
+  assert.equal(exact.status, 200);
+  assert.equal((await exact.json()).seatsAvailable, max - 2);
+  const overflow = await addSeats(admin, event.id, { seats: 1 });
+  assert.equal(overflow.status, 409);
+  assert.match((await overflow.json()).error, /capacity/i);
+  assert.equal(await readInventory(event.id), max - 2);
+
+  assert.equal((await cancel(buyer, (await active.json()).id)).status, 200);
+  assert.equal(await readInventory(event.id), max);
+  assert.equal((await addSeats(admin, event.id, { seats: 1 })).status, 409);
+  assert.equal(await readInventory(event.id), max);
+});
