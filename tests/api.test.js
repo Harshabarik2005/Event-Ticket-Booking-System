@@ -509,3 +509,22 @@ test('T5: two independently authenticated buyers contend for one seat and only o
   assert.equal(rows[0].tickets, 1);
   assert.equal(rows[0].status, 'confirmed');
 });
+
+test('T7a: repricing retains the confirmed price and admins cannot delete a booked event', async () => {
+  const admin = await signInAsAdmin('booking-archive-admin@example.org');
+  const buyer = await signInAs('booking-archive-buyer@example.org');
+  const details = eventDetails('BOOK-ARCHIVE', { ticketPrice: 295.75, seatsAvailable: 3 });
+  const event = await publish(admin, details);
+  assert.equal((await book(buyer, event.id, { tickets: 2 })).status, 201);
+  const repriced = await eventRequest('PUT', '/' + event.id, admin,
+    { ...details, ticketPrice: 330, seatsAvailable: 1 });
+  assert.equal(repriced.status, 200);
+  assert.equal((await repriced.json()).ticketPrice, 330);
+  const deletion = await eventRequest('DELETE', '/' + event.id, admin);
+  assert.equal(deletion.status, 409);
+  assert.match((await deletion.json()).error, /bookings/i);
+  assert.equal(await readInventory(event.id), 1);
+  const [stored] = await readBookings(event.id);
+  assert.equal(stored.unit_price_minor, 29575);
+  assert.equal(stored.total_price_minor, '59150');
+});
