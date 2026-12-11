@@ -65,3 +65,17 @@ test('U2 edit: admins can edit an event and recover from a duplicate code', asyn
   await expect(page.getByRole('article', { name: 'Evening Jazz' })).toBeVisible();
   await expect(page.getByRole('article', { name: 'Late Night Jazz' })).toHaveCount(0);
 });
+
+test('U2 delete: confirmation controls whether an event is removed', async ({ page }) => {
+  await publishViaApi(page, 'BROWSER-DELETE', 'Closing Show');
+  await signIn(page, browserAdmin);
+  const card = page.getByRole('article', { name: 'Closing Show' });
+  const remove = card.getByRole('button', { name: 'Delete' });
+  page.once('dialog', dialog => dialog.dismiss());
+  await remove.click();
+  await expect(card).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await remove.click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Event deleted.');
+});
