@@ -1,17 +1,11 @@
 import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
+import { EventInputError, eventValues } from './event-input.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
   ticket_price_minor::float / 100 AS "ticketPrice", seats_available AS "seatsAvailable"
 `;
-
-function eventValues(details) {
-  return [
-    details.code.trim().toUpperCase(), details.name.trim(), details.venue.trim(),
-    details.category.trim(), details.startsAt, Math.round(details.ticketPrice * 100), details.seatsAvailable,
-  ];
-}
 
 export function createEventsRouter(pool) {
   const router = Router();
@@ -33,5 +27,9 @@ export function createEventsRouter(pool) {
     res.status(201).json(event);
   });
 
+  router.use((error, req, res, next) => {
+    if (error instanceof EventInputError) return res.status(400).json({ error: error.message });
+    next(error);
+  });
   return router;
 }
