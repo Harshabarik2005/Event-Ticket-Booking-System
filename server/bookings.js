@@ -14,6 +14,27 @@ export async function findUserBookings(pool, userId) {
   return rows;
 }
 
+export async function cancelBooking(pool, bookingId, userId) {
+  return inTransaction(pool, async client => {
+    const { rows: [owned] } = await client.query(
+      'SELECT event_id FROM bookings WHERE id = $1 AND user_id = $2', [bookingId, userId],
+    );
+    if (!owned) throw new BookingError(404, 'Booking not found.');
+    await lockEventInventory(client, owned.event_id);
+
+    const { rows: [cancelled] } = await client.query(`
+      UPDATE bookings SET status = 'cancelled'
+      WHERE id = $1 AND user_id = $2 AND status = 'confirmed'
+      RETURNING id, status, tickets
+    `, [bookingId, userId]);
+    if (!cancelled) throw new Error('Confirmed booking could not be cancelled.');
+    await client.query(
+      'UPDATE events SET seats_available = seats_available + $2 WHERE id = $1', [owned.event_id, cancelled.tickets],
+    );
+    return { id: cancelled.id, status: cancelled.status };
+  });
+}
+
 export class BookingError extends Error {
   constructor(status, message) {
     super(message);

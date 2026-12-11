@@ -4,17 +4,17 @@ import { EventInputError, eventValues } from './event-input.js';
 import { upcomingQuery } from './event-search.js';
 import { bookTickets, BookingError, lockEventInventory } from './bookings.js';
 import { inTransaction } from './database.js';
+import { isUuid } from './ids.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
   ticket_price_minor::float / 100 AS "ticketPrice", seats_available AS "seatsAvailable"
 `;
 
-const eventIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const missingEvent = { error: 'Event not found.' };
 
 function requireEventId(req, res, next) {
-  if (eventIdPattern.test(req.params.id)) return next();
+  if (isUuid(req.params.id)) return next();
   res.status(404).json(missingEvent);
 }
 
