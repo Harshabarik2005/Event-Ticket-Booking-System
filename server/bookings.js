@@ -12,7 +12,12 @@ export async function bookTickets(pool, eventId, userId, tickets) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows: [event] } = await client.query('SELECT ticket_price_minor FROM events WHERE id = $1', [eventId]);
+    const { rows: [event] } = await client.query(
+      'SELECT ticket_price_minor, seats_available FROM events WHERE id = $1', [eventId],
+    );
+    if (event && event.seats_available !== null && event.seats_available < tickets) {
+      throw new BookingError(409, 'Not enough seats are available.');
+    }
     const { rows: [inventory] } = await client.query(
       'UPDATE events SET seats_available = seats_available - $2 WHERE id = $1 RETURNING seats_available',
       [eventId, tickets],
