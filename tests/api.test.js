@@ -851,3 +851,37 @@ test('S5: additions respect total capacity and reserve room for cancellation', a
   assert.equal((await addSeats(admin, event.id, { seats: 1 })).status, 409);
   assert.equal(await readInventory(event.id), max);
 });
+
+test('S3: seat additions require an admin and an existing event', async () => {
+  const admin = await signInAsAdmin('seat-auth-admin@example.org');
+  const visitor = await signInAs('seat-auth-visitor@example.org');
+  const event = await publish(admin, eventDetails('RESTOCK-AUTH', { seatsAvailable: 0 }));
+  assert.equal((await addSeats(null, event.id, { seats: 2 })).status, 401);
+  assert.equal((await addSeats(visitor, event.id, { seats: 2 })).status, 403);
+  assert.equal((await addSeats(admin, 'invalid', { seats: 2 })).status, 404);
+  assert.equal((await addSeats(admin, '00000000-0000-0000-0000-000000000000', { seats: 2 })).status, 404);
+  assert.equal(await readInventory(event.id), 0);
+});
+
+test('S6: simultaneous additions keep both increments when they fit and reject an overflow', async () => {
+  const first = await signInAsAdmin('seat-race-first@example.org');
+  const second = await signInAsAdmin('seat-race-second@example.org');
+  const event = await publish(first, eventDetails('RESTOCK-RACE-FITS', { seatsAvailable: 2 }));
+  const concurrent = await contendForEvent(event.id, [
+    () => addSeats(first, event.id, { seats: 3 }),
+    () => addSeats(second, event.id, { seats: 4 }),
+  ]);
+  assert.deepEqual(concurrent.map(response => response.status), [200, 200]);
+  const balances = await Promise.all(concurrent.map(async response => (await response.json()).seatsAvailable));
+  assert.equal(Math.max(...balances), 9);
+  assert.equal(await readInventory(event.id), 9);
+
+  const max = 2147483647;
+  const limited = await publish(first, eventDetails('RESTOCK-RACE-LIMIT', { seatsAvailable: max - 2 }));
+  const capped = await contendForEvent(limited.id, [
+    () => addSeats(first, limited.id, { seats: 2 }),
+    () => addSeats(second, limited.id, { seats: 2 }),
+  ]);
+  assert.deepEqual(capped.map(response => response.status).sort(), [200, 409]);
+  assert.equal(await readInventory(limited.id), max);
+});
