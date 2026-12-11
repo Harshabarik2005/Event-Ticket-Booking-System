@@ -259,3 +259,25 @@ test('E3: duplicate event codes return a conflict, even when requests compete', 
   const { rows } = await database.pool.query("SELECT id, name FROM events WHERE code = 'DUPLICATE'");
   assert.deepEqual(rows, [{ id: original.id, name: original.name }]);
 });
+
+test('E4: admin edits preserve the event ID and reject invalid or conflicting changes', async () => {
+  const token = await signInAsAdmin('edit-admin@example.org');
+  const visitor = await signInAs('edit-visitor@example.org');
+  const details = eventDetails('EDIT-ME');
+  const original = await publish(token, details);
+  await publish(token, eventDetails('TAKEN'));
+  const revised = { ...details, name: 'Updated Jazz', venue: 'Studio', ticketPrice: 310.5, seatsAvailable: 0 };
+  const path = '/' + original.id;
+  const update = await eventRequest('PUT', path, token, revised);
+  assert.equal(update.status, 200);
+  const updated = await update.json();
+  assert.deepEqual(updated, { ...revised, id: original.id });
+
+  const duplicate = await eventRequest('PUT', path, token, { ...revised, code: ' taken ' });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await eventRequest('PUT', path, token, { ...revised, venue: '' })).status, 400);
+  assert.equal((await eventRequest('PUT', path, visitor, details)).status, 403);
+  assert.equal((await eventRequest('PUT', path, null, details)).status, 401);
+  const catalog = await (await getEvents(visitor)).json();
+  assert.deepEqual(catalog.find(event => event.id === original.id), updated);
+});
