@@ -21,6 +21,10 @@ export async function cancelBooking(pool, bookingId, userId) {
     );
     if (!owned) throw new BookingError(404, 'Booking not found.');
     await lockEventInventory(client, owned.event_id);
+    const { rows: [{ started }] } = await client.query(
+      'SELECT starts_at <= clock_timestamp() AS started FROM events WHERE id = $1', [owned.event_id],
+    );
+    if (started) throw new BookingError(409, 'This event has already started.');
 
     const { rows: [cancelled] } = await client.query(`
       UPDATE bookings SET status = 'cancelled'
