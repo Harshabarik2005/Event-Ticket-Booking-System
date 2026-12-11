@@ -1,11 +1,11 @@
 import { useEventStarted } from './useEventStarted.js';
 import { formatPrice } from './price.js';
 import { formatDateTime } from './date-time.js';
+import { formatSeatCount } from './seat-label.js';
 
 export function EventCard({ event, onEdit, onDelete, onBook, onAddSeats, deleting }) {
   const started = useEventStarted(event.startsAt);
   const bookable = event.seatsAvailable > 0 && event.ticketPrice != null && !started;
-  const seatLabel = event.seatsAvailable === 1 ? '1 seat' : event.seatsAvailable + ' seats';
   return (
     <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -17,7 +17,7 @@ export function EventCard({ event, onEdit, onDelete, onBook, onAddSeats, deletin
         {formatDateTime(event.startsAt)}
       </time>
       <p className="mt-3 text-sm text-stone-600">
-        {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && seatLabel]
+        {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && formatSeatCount(event.seatsAvailable)]
           .filter(Boolean).join(' · ')}
       </p>
       <button type="button" onClick={() => onBook(event)} disabled={!bookable || !onBook}

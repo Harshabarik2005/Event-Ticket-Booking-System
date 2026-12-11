@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_SEATS } from '../shared/seat-count.js';
 import { ApiError, authorizedRequest } from './api.js';
 
 const fieldClass = 'mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2';
@@ -64,7 +65,7 @@ export function EventEditor({ token, record, onCancel, onSaved, onSessionExpired
             <input className={fieldClass} name="ticketPrice" type="number" min="0" max="9999999.99" step="0.01" defaultValue={record.ticketPrice ?? ''} required />
           </label>
           <label className="text-sm font-semibold">Available seats
-            <input className={fieldClass} name="seatsAvailable" type="number" min="0" max="2147483647" step="1" defaultValue={record.seatsAvailable ?? ''} required />
+            <input className={fieldClass} name="seatsAvailable" type="number" min="0" max={MAX_SEATS} step="1" defaultValue={record.seatsAvailable ?? ''} required />
           </label>
         </fieldset>
         <div className="mt-5 flex gap-4">

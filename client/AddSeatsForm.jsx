@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MAX_SEATS } from '../shared/seat-count.js';
 import { ApiError, authorizedRequest } from './api.js';
 import { useEventStarted } from './useEventStarted.js';
+import { formatSeatCount } from './seat-label.js';
 
 export function AddSeatsForm({ event, token, onCancel, onSaved, onSessionExpired }) {
   const [pending, setPending] = useState(false);
@@ -18,8 +19,7 @@ export function AddSeatsForm({ event, token, onCancel, onSaved, onSessionExpired
       const result = await authorizedRequest(token, '/api/events/' + event.id + '/add-seats', {
         method: 'POST', body: { seats },
       });
-      const count = result.seatsAvailable;
-      onSaved('Seats added. ' + (count === 1 ? '1 seat' : count + ' seats') + ' available.');
+      onSaved('Seats added. ' + formatSeatCount(result.seatsAvailable) + ' available.');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         onSessionExpired();
