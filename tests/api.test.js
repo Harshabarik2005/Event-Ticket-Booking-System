@@ -799,3 +799,30 @@ test('S2: only positive integer seat counts within range are accepted', async ()
   }
   assert.equal(await readInventory(event.id), 3);
 });
+
+test('S4: seat additions require configured inventory and check the start time after locking', async () => {
+  const admin = await signInAsAdmin('seat-clock-admin@example.org');
+  const event = await publish(admin, eventDetails('RESTOCK-CLOCK', { seatsAvailable: 0 }));
+  const { rows: [{ start }] } = await database.pool.query(
+    "UPDATE events SET starts_at = clock_timestamp() + interval '3 seconds' WHERE id = $1 RETURNING starts_at AS start",
+    [event.id],
+  );
+  const [late] = await contendForEvent(event.id, [() => addSeats(admin, event.id, { seats: 2 })], async gate => {
+    const { rows: [{ upcoming }] } = await gate.query(
+      'SELECT clock_timestamp() < $1::timestamptz AS upcoming', [start],
+    );
+    assert.equal(upcoming, true);
+    await gate.query("SELECT pg_sleep_until($1::timestamptz + interval '5 milliseconds')", [start]);
+  });
+  assert.equal(late.status, 409);
+  assert.match((await late.json()).error, /already started/i);
+  assert.equal(await readInventory(event.id), 0);
+
+  const { rows: [legacy] } = await database.pool.query(
+    "INSERT INTO events (name, starts_at) VALUES ('Unconfigured event', now() + interval '1 day') RETURNING id",
+  );
+  const unavailable = await addSeats(admin, legacy.id, { seats: 2 });
+  assert.equal(unavailable.status, 409);
+  assert.match((await unavailable.json()).error, /configured|inventory/i);
+  assert.equal(await readInventory(legacy.id), null);
+});
