@@ -44,3 +44,21 @@ test('Booking race refreshes the sold-out card when another signed-in buyer take
   await expect(bookingButton).toBeDisabled();
   await expect(page.getByText(/Booking confirmed for One Seat Show/)).toHaveCount(0);
 });
+
+test('Booking cutoff disables the open form and the card when the event starts', async ({ page }) => {
+  const start = Date.now() + 60000;
+  const event = await publishViaApi(page, 'PLAYWRIGHT-BOOK-CUTOFF', 'Doors Closing', {
+    startsAt: new Date(start).toISOString(), seatsAvailable: 1,
+  });
+  await page.clock.install({ time: new Date(start - 30000) });
+  await signIn(page, await registerBuyer(page.request, 'browser-cutoff@example.org'));
+  const card = page.getByRole('article', { name: event.name });
+  const book = card.getByRole('button', { name: 'Book', exact: true });
+  await book.click();
+  const confirm = page.getByRole('button', { name: 'Confirm booking' });
+  await expect(confirm).toBeEnabled();
+  await page.clock.fastForward(31000);
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(book).toBeDisabled();
+});
