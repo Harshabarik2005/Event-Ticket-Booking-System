@@ -3,7 +3,7 @@ import { ApiError, sendCredentials } from './api.js';
 
 const fieldStyle = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5';
 
-export function AccountAccess() {
+export function AccountAccess({ onSignIn }) {
   const [isRegistering, setRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [pending, setPending] = useState(false);
@@ -23,7 +23,13 @@ export function AccountAccess() {
     setError('');
     setNotice('');
     try {
-      await sendCredentials('register', { email, password: fields.get('password') });
+      const result = await sendCredentials(isRegistering ? 'register' : 'login', {
+        email, password: fields.get('password'),
+      });
+      if (!isRegistering) {
+        onSignIn(result.token);
+        return;
+      }
       setRegistering(false);
       setNotice('Account created. Sign in to continue.');
     } catch (error) {
