@@ -25,6 +25,9 @@ export function createApp(pool) {
     if (!rows.length) return res.status(409).json({ error: 'An account already uses this email.' });
     res.status(201).json({ user: rows[0] });
   });
+  app.post('/api/auth/login', (req, res) => {
+    res.status(401).json({ error: 'Email or password is incorrect.' });
+  });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.type === 'entity.parse.failed') {
