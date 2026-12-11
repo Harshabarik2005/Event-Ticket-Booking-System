@@ -403,3 +403,23 @@ test('T2: invalid ticket counts return 400 and leave inventory and bookings alon
   assert.equal(await readInventory(event.id), 3);
   assert.deepEqual(await readBookings(event.id), []);
 });
+
+test('T3: insufficient seats return 409 and exactly the remaining count can sell out an event', async () => {
+  const admin = await signInAsAdmin('capacity-admin@example.org');
+  const buyer = await signInAs('capacity-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-CAPACITY', { seatsAvailable: 2 }));
+  const tooMany = await book(buyer, event.id, { tickets: 3 });
+  assert.equal(tooMany.status, 409);
+  assert.match((await tooMany.json()).error, /seats/i);
+  assert.equal(await readInventory(event.id), 2);
+  assert.deepEqual(await readBookings(event.id), []);
+
+  const exact = await book(buyer, event.id, { tickets: 2 });
+  assert.equal(exact.status, 201);
+  assert.equal((await exact.json()).seatsAvailable, 0);
+  const soldOut = await book(buyer, event.id, { tickets: 1 });
+  assert.equal(soldOut.status, 409);
+  assert.match((await soldOut.json()).error, /seats/i);
+  assert.equal(await readInventory(event.id), 0);
+  assert.equal((await readBookings(event.id)).length, 1);
+});
