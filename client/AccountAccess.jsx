@@ -3,12 +3,12 @@ import { ApiError, sendCredentials } from './api.js';
 
 const fieldStyle = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5';
 
-export function AccountAccess({ onSignIn }) {
+export function AccountAccess({ onSignIn, initialNotice = '' }) {
   const [isRegistering, setRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice);
 
   function switchMode() {
     setRegistering(!isRegistering);

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { request } from './api.js';
+import { ApiError, request } from './api.js';
 
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function UpcomingEvents({ token }) {
+export function UpcomingEvents({ token, onSessionExpired }) {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
 
@@ -13,10 +13,15 @@ export function UpcomingEvents({ token }) {
       headers: { Authorization: 'Bearer ' + token },
       signal: controller.signal,
     }).then(setEvents).catch(error => {
-      if (error.name !== 'AbortError') setError('Could not load events. Try refreshing the page.');
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      setError('Could not load events. Try refreshing the page.');
     });
     return () => controller.abort();
-  }, [token]);
+  }, [token, onSessionExpired]);
 
   return (
     <section className="mx-auto max-w-3xl">
