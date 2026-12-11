@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
 import { EventInputError, eventValues } from './event-input.js';
 import { upcomingQuery } from './event-search.js';
-import { bookTickets, BookingError } from './bookings.js';
+import { bookTickets, BookingError, lockEventInventory } from './bookings.js';
+import { inTransaction } from './database.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
@@ -53,11 +54,25 @@ export function createEventsRouter(pool) {
 
   router.put('/:id', requireAdmin, requireEventId, async (req, res) => {
     const { id } = req.params;
-    const { rows: [event] } = await pool.query(`
-      UPDATE events SET code = $1, name = $2, venue = $3, category = $4,
-        starts_at = $5, ticket_price_minor = $6, seats_available = $7
-      WHERE id = $8 RETURNING ${eventColumns}
-    `, [...eventValues(req.body), id]);
+    const fields = eventValues(req.body);
+    const event = await inTransaction(pool, async client => {
+      const inventory = await lockEventInventory(client, id);
+      if (!inventory) return null;
+      if (inventory.seats_available !== req.body.seatsAvailable) {
+        const { rows: [{ hasBookings }] } = await client.query(
+          'SELECT EXISTS (SELECT 1 FROM bookings WHERE event_id = $1) AS "hasBookings"', [id],
+        );
+        if (hasBookings) {
+          throw new BookingError(409, 'Available seats cannot be changed here once the event has bookings.');
+        }
+      }
+      const { rows: [updated] } = await client.query(`
+        UPDATE events SET code = $1, name = $2, venue = $3, category = $4,
+          starts_at = $5, ticket_price_minor = $6, seats_available = $7
+        WHERE id = $8 RETURNING ${eventColumns}
+      `, [...fields, id]);
+      return updated;
+    });
     if (!event) return res.status(404).json(missingEvent);
     res.json(event);
   });
