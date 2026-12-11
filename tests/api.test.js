@@ -143,3 +143,13 @@ test('D2: a signed-in user receives an empty array when there are no events', as
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), []);
 });
+
+test('D3: only strictly future events appear in the upcoming list', async () => {
+  const token = await signInAs('upcoming@example.org');
+  await database.pool.query("INSERT INTO events (name, starts_at) VALUES ('Past', now() - interval '1 day'), ('Started', now())");
+  assert.deepEqual(await (await getEvents(token)).json(), []);
+  await database.pool.query("INSERT INTO events (name, starts_at) VALUES ('Later', now() + interval '2 days'), ('Tomorrow', now() + interval '1 day')");
+  const events = await (await getEvents(token)).json();
+  assert.deepEqual(events.map(event => event.name), ['Tomorrow', 'Later']);
+  assert.ok(events.every(event => event.id && new Date(event.startsAt) > new Date()));
+});
