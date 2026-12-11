@@ -33,4 +33,17 @@ export async function migrate(pool) {
       ADD COLUMN IF NOT EXISTS seats_available integer CHECK (seats_available >= 0);
     CREATE UNIQUE INDEX IF NOT EXISTS events_code_unique ON events (code);
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+      event_id uuid NOT NULL REFERENCES events (id) ON DELETE RESTRICT,
+      tickets integer NOT NULL CHECK (tickets > 0),
+      unit_price_minor integer NOT NULL CHECK (unit_price_minor BETWEEN 0 AND 999999999),
+      total_price_minor bigint GENERATED ALWAYS AS (unit_price_minor::bigint * tickets) STORED,
+      booked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      status text NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled'))
+    );
+    CREATE INDEX IF NOT EXISTS bookings_event_id_index ON bookings (event_id);
+  `);
 }

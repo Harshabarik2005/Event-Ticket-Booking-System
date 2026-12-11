@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
 import { EventInputError, eventValues } from './event-input.js';
 import { upcomingQuery } from './event-search.js';
+import { bookTickets } from './bookings.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
@@ -43,6 +44,11 @@ export function createEventsRouter(pool) {
       RETURNING ${eventColumns}
     `, eventValues(req.body));
     res.status(201).json(event);
+  });
+
+  router.post('/:id/book', requireEventId, async (req, res) => {
+    const booking = await bookTickets(pool, req.params.id, req.user.id, req.body?.tickets);
+    res.status(201).json(booking);
   });
 
   router.put('/:id', requireAdmin, requireEventId, async (req, res) => {
