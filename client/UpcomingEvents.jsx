@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
 import { EventEditor } from './EventEditor.jsx';
 import { EventFilters } from './EventFilters.jsx';
-
-import { EventCard } from './EventCard.jsx';
+import { EventCard, formatPrice } from './EventCard.jsx';
+import { TicketBookingForm } from './TicketBookingForm.jsx';
 
 export function UpcomingEvents({ token, onSessionExpired }) {
   const [role, setRole] = useState(null);
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
   const [editor, setEditor] = useState(null);
+  const [bookingEvent, setBookingEvent] = useState(null);
   const [notice, setNotice] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -46,8 +47,25 @@ export function UpcomingEvents({ token, onSessionExpired }) {
 
   function saved(message) {
     setEditor(null);
+    setBookingEvent(null);
     setNotice(message);
     setRevision(revision => revision + 1);
+  }
+
+  function openEditor(event) {
+    setBookingEvent(null);
+    setEditor(event);
+  }
+
+  function openBooking(event) {
+    setEditor(null);
+    setNotice('');
+    setBookingEvent(event);
+  }
+
+  function confirmed(receipt, eventName) {
+    const quantity = receipt.tickets === 1 ? '1 ticket' : receipt.tickets + ' tickets';
+    saved('Booking confirmed for ' + eventName + '. ' + quantity + ' · ' + formatPrice(receipt.totalPrice));
   }
 
   async function remove(event) {
@@ -71,7 +89,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-4xl font-bold tracking-tight text-emerald-950 sm:text-5xl">Upcoming events</h1>
         {role === 'admin' && !editor && (
-          <button type="button" onClick={() => setEditor({})} className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white">
+          <button type="button" onClick={() => openEditor({})} className="rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white">
             Create event
           </button>
         )}
@@ -81,6 +99,10 @@ export function UpcomingEvents({ token, onSessionExpired }) {
       {editor && (
         <EventEditor key={editor.id ?? 'new'} token={token} record={editor}
           onCancel={() => setEditor(null)} onSaved={saved} onSessionExpired={onSessionExpired} />
+      )}
+      {bookingEvent && (
+        <TicketBookingForm key={bookingEvent.id} event={bookingEvent} token={token}
+          onCancel={() => setBookingEvent(null)} onConfirmed={confirmed} onSessionExpired={onSessionExpired} />
       )}
       <EventFilters onApply={setFilters} />
       <div className="mt-8 space-y-4">
@@ -92,8 +114,8 @@ export function UpcomingEvents({ token, onSessionExpired }) {
           </p>
         )}
         {!error && events?.map(event => (
-          <EventCard event={event} key={event.id} onEdit={role === 'admin' ? setEditor : undefined}
-            onDelete={remove} deleting={deleting} />
+          <EventCard event={event} key={event.id} onEdit={role === 'admin' ? openEditor : undefined}
+            onDelete={remove} onBook={openBooking} deleting={deleting} />
         ))}
       </div>
     </section>

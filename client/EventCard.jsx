@@ -1,21 +1,29 @@
 const eventDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
-export function EventCard({ event, onEdit, onDelete, deleting }) {
+export function formatPrice(amount) {
+  return currency.format(amount);
+}
+
+export function EventCard({ event, onEdit, onDelete, onBook, deleting }) {
+  const bookable = event.seatsAvailable > 0 && event.ticketPrice != null && Date.parse(event.startsAt) > Date.now();
+  const seatLabel = event.seatsAvailable === 1 ? '1 seat' : event.seatsAvailable + ' seats';
   return (
     <article aria-label={event.name} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-bold text-emerald-950">{event.name}</h2>
-        {event.ticketPrice != null && <p className="font-semibold text-emerald-900">{currency.format(event.ticketPrice)}</p>}
+        {event.ticketPrice != null && <p className="font-semibold text-emerald-900">{formatPrice(event.ticketPrice)}</p>}
       </div>
       <p className="mt-1 text-sm text-stone-600">{[event.category, event.venue].filter(Boolean).join(' · ')}</p>
       <time dateTime={event.startsAt} className="mt-3 block text-sm text-stone-700">
         {eventDate.format(new Date(event.startsAt))}
       </time>
       <p className="mt-3 text-sm text-stone-600">
-        {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && event.seatsAvailable + ' seats']
+        {[event.code, event.seatsAvailable === 0 ? 'Sold out' : event.seatsAvailable != null && seatLabel]
           .filter(Boolean).join(' · ')}
       </p>
+      <button type="button" onClick={() => onBook(event)} disabled={!bookable}
+        className="mt-4 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white disabled:opacity-50">Book</button>
       {onEdit && (
         <div className="mt-4 flex gap-5">
           <button type="button" disabled={deleting} onClick={() => onEdit(event)}
