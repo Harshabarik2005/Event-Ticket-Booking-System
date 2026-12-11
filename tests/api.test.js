@@ -423,3 +423,26 @@ test('T3: insufficient seats return 409 and exactly the remaining count can sell
   assert.equal(await readInventory(event.id), 0);
   assert.equal((await readBookings(event.id)).length, 1);
 });
+
+test('T4: bookings require an active session and an existing, upcoming, priced event', async () => {
+  const admin = await signInAsAdmin('timing-admin@example.org');
+  const buyer = await signInAs('timing-buyer@example.org');
+  const started = await publish(admin, eventDetails('BOOK-STARTED', { startsAt: '2000-01-01T00:00:00Z', seatsAvailable: 3 }));
+  const result = await book(buyer, started.id, { tickets: 1 });
+  assert.equal(result.status, 409);
+  assert.match((await result.json()).error, /started/i);
+  assert.equal(await readInventory(started.id), 3);
+  assert.deepEqual(await readBookings(started.id), []);
+
+  const { rows: [legacy] } = await database.pool.query(
+    "INSERT INTO events (name, starts_at) VALUES ('Legacy show', now() + interval '1 day') RETURNING id",
+  );
+  const incomplete = await book(buyer, legacy.id, { tickets: 1 });
+  assert.equal(incomplete.status, 409);
+  assert.match((await incomplete.json()).error, /unavailable/i);
+  assert.equal(await readInventory(legacy.id), null);
+  assert.deepEqual(await readBookings(legacy.id), []);
+  assert.equal((await book(buyer, '00000000-0000-0000-0000-000000000000', { tickets: 1 })).status, 404);
+  assert.equal((await book(buyer, 'no-such-event', { tickets: 1 })).status, 404);
+  assert.equal((await book(null, started.id, { tickets: 1 })).status, 401);
+});
