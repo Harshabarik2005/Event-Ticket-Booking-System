@@ -80,3 +80,15 @@ test('R3: equivalent email addresses identify one account even under concurrent 
   ]);
   assert.deepEqual(competing.map(response => response.status).sort(), [201, 409]);
 });
+
+test('L2: wrong passwords and unknown emails receive the same error and no token', async () => {
+  const credentials = { email: 'login-errors@example.org', password: 'valid password' };
+  assert.equal((await post('/api/auth/register', credentials)).status, 201);
+  const wrong = await post('/api/auth/login', { ...credentials, password: 'wrong password' });
+  const unknown = await post('/api/auth/login', { ...credentials, email: 'unknown@example.org' });
+  assert.equal(wrong.status, 401);
+  assert.equal(unknown.status, 401);
+  const error = await wrong.json();
+  assert.deepEqual(error, { error: 'Email or password is incorrect.' });
+  assert.deepEqual(await unknown.json(), error);
+});
