@@ -11,6 +11,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   const [error, setError] = useState('');
   const [editor, setEditor] = useState(null);
   const [bookingEvent, setBookingEvent] = useState(null);
+  const [bookingError, setBookingError] = useState('');
   const [notice, setNotice] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -48,6 +49,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   function saved(message) {
     setEditor(null);
     setBookingEvent(null);
+    setBookingError('');
     setNotice(message);
     setRevision(revision => revision + 1);
   }
@@ -60,12 +62,19 @@ export function UpcomingEvents({ token, onSessionExpired }) {
   function openBooking(event) {
     setEditor(null);
     setNotice('');
+    setBookingError('');
     setBookingEvent(event);
   }
 
   function confirmed(receipt, eventName) {
     const quantity = receipt.tickets === 1 ? '1 ticket' : receipt.tickets + ' tickets';
     saved('Booking confirmed for ' + eventName + '. ' + quantity + ' · ' + formatPrice(receipt.totalPrice));
+  }
+
+  function bookingUnavailable(message) {
+    setBookingEvent(null);
+    setBookingError(message);
+    setRevision(revision => revision + 1);
   }
 
   async function remove(event) {
@@ -95,6 +104,7 @@ export function UpcomingEvents({ token, onSessionExpired }) {
         )}
       </div>
       {notice && <p role="status" className="mt-4 text-emerald-800">{notice}</p>}
+      {bookingError && <p role="alert" className="mt-4 text-red-800">{bookingError}</p>}
       {deleteError && <p role="alert" className="mt-4 text-red-800">{deleteError}</p>}
       {editor && (
         <EventEditor key={editor.id ?? 'new'} token={token} record={editor}
@@ -102,7 +112,8 @@ export function UpcomingEvents({ token, onSessionExpired }) {
       )}
       {bookingEvent && (
         <TicketBookingForm key={bookingEvent.id} event={bookingEvent} token={token}
-          onCancel={() => setBookingEvent(null)} onConfirmed={confirmed} onSessionExpired={onSessionExpired} />
+          onCancel={() => setBookingEvent(null)} onConfirmed={confirmed} onUnavailable={bookingUnavailable}
+          onSessionExpired={onSessionExpired} />
       )}
       <EventFilters onApply={setFilters} />
       <div className="mt-8 space-y-4">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApiError, authorizedRequest } from './api.js';
 
-export function TicketBookingForm({ event, token, onCancel, onConfirmed, onSessionExpired }) {
+export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnavailable, onSessionExpired }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
@@ -18,6 +18,8 @@ export function TicketBookingForm({ event, token, onCancel, onConfirmed, onSessi
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         onSessionExpired();
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        onUnavailable(error.message);
       } else {
         setError(error instanceof ApiError ? error.message : 'Could not confirm the booking. Refresh to check availability.');
       }
