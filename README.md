@@ -1,6 +1,6 @@
 # Event ticket booking
 
-Visitors can register, sign in, browse upcoming events, and book tickets. My Bookings shows each buyer's history and lets them cancel before the event starts. Administrators can publish and edit events, and can delete events that have no bookings.
+Visitors can register, sign in, browse upcoming events, and book tickets. My Bookings shows each buyer's history and lets them cancel before the event starts. Administrators can publish and edit events, add seats, and delete events that have no bookings.
 
 ## Run locally
 
@@ -14,6 +14,8 @@ To book, sign in, open an upcoming event, choose **Book**, and enter the ticket 
 
 Choose **My Bookings** to review confirmations and cancelled bookings. For an eligible booking, choose **Cancel booking** and confirm. The receipt stays in history as cancelled, and the Events page shows the returned seats.
 
+As an admin, choose **Add seats** on an upcoming event card and enter the number of extra seats. The updated inventory appears on the card and buyers can book a reopened event.
+
 ## Run the tests
 
 ```sh
@@ -25,17 +27,18 @@ npm run build
 
 The API and browser suites each start a temporary PostgreSQL server by default. To use an existing test database, set `TEST_DATABASE_URL` in your environment or `.env`. Each suite creates and drops its own randomly named schema, so the database account needs permission to create schemas. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome for the browser tests.
 
-## Milestone 4 test report
+## Milestone 5 test report
 
 | Check | Result |
 | --- | --- |
-| HTTP integration with PostgreSQL | 33 passed |
-| Playwright in Chrome | 16 passed |
+| HTTP integration with PostgreSQL | 39 passed |
+| Playwright in Chrome | 18 passed |
 | React production build | Passed |
 | Last-seat contention | Two HTTP buyers waited on the same PostgreSQL row. One received 201, one received 409, and one confirmed booking was stored. |
 | Database upgrade | An existing milestone 3 booking remained visible and cancellable after the upgrade |
 | Cancellation contention | Two requests waited on the same event row. One received 200, one received 409, and the seats were restored once. |
 | Cancellation rollback | A failed seat update preserved the confirmed booking and inventory, so the owner could retry. |
+| Seat additions | Concurrent increments both succeeded when they fit. At the limit, one succeeded and one returned 409. |
 
 ## Design
 
@@ -47,7 +50,9 @@ Booking locks the event row before checking the start time and inventory. It sav
 
 Booking history is scoped to the signed-in account. Cancellation takes the same event row lock before checking the start time. A confirmed-to-cancelled update and seat restoration form a single transaction.
 
-The acceptance examples and HTTP contracts are in the [account access spec](docs/specs/01-account-access.md), [event catalog spec](docs/specs/02-event-catalog.md), [ticket booking spec](docs/specs/03-ticket-booking.md), and [My Bookings and cancellation spec](docs/specs/04-my-bookings-and-cancellation.md). The Git history shows the test and implementation steps.
+Seat additions use that event row lock and check the combined total of available seats and confirmed tickets. The integer limit leaves room to restore every confirmed ticket if its owner cancels.
+
+The acceptance examples and HTTP contracts are in the [account access spec](docs/specs/01-account-access.md), [event catalog spec](docs/specs/02-event-catalog.md), [ticket booking spec](docs/specs/03-ticket-booking.md), [My Bookings and cancellation spec](docs/specs/04-my-bookings-and-cancellation.md), and [admin seat additions spec](docs/specs/05-add-seats.md). The Git history shows the test and implementation steps.
 
 ## My AI Usage
 
@@ -58,5 +63,7 @@ For the event catalog, Codex helped draft the admin and filtering behavior, writ
 For ticket booking, Codex helped specify quantity and time boundaries, implement the transaction, and test two buyers against the last seat. Holding the PostgreSQL row lock in the test ensured both requests contended before it was released. The failing case showed a database constraint error for the losing buyer, and the passing case verified a clear availability response and exactly one stored booking.
 
 For My Bookings and cancellation, Codex helped cover ownership, the event-start boundary, and two concurrent cancellation requests. The fault-injection test verified that a seat update failure rolls back the status change. Chrome tests checked the history, cancellation confirmation, and a stale booking updated by another request.
+
+For admin seat additions, Codex helped specify count limits, test reopening a sold-out event, and share inventory locking and validation across booking and admin actions. The capacity test added seats while a booking was confirmed, then cancelled that booking to verify its seats could still be restored.
 
 The assessment's transcript deliverable will use the complete original conversation exports or the permitted complete conversation copies at submission.
