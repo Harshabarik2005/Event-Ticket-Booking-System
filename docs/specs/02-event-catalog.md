@@ -1,0 +1,36 @@
+# Event management and browsing
+
+An administrator can publish, edit, and delete events. Signed-in users can browse upcoming events and narrow the list with filters.
+
+## Acceptance examples
+
+| ID | Given and when | Then |
+| --- | --- | --- |
+| A1 | A visitor registers with an admin role in the request | They still receive a regular account. The signed-in account endpoint reports the role stored in PostgreSQL. A trusted operator can promote an existing account by email. |
+| E1 | An admin publishes an event with valid details | Return 201 and the saved event, including its ID. Signed-in users can see it in the upcoming list if its start is in the future. |
+| E2 | An admin sends incomplete details, an invalid timestamp, a negative or over-precise price, or a non-integer seat count | Return 400 with a field-specific message and preserve stored events. |
+| E3 | An admin publishes an event with a code already in use, including a case or whitespace variation | Return 409 with a clear message. Two concurrent requests for an unused code yield one success and one conflict. |
+| E4 | An admin edits an existing event | Return 200 with the changed details and the same ID. Keeping the event's own code succeeds. An invalid update or another event's code leaves the original details intact. |
+| E5 | An admin deletes an event | Return 204. The event disappears from browse and search. A missing event ID returns 404 for edit and delete. |
+| E6 | An anonymous user or a signed-in regular user attempts an event mutation | Return 401 for the anonymous user and 403 for the regular user. Preserve the event data. |
+| B1 | A signed-in user browses upcoming events | Return only events starting after the current time, ordered by start time. Include code, venue, category, ticket price, and available seats in each event. |
+| B2 | A signed-in user searches by name, venue, category, date range, or price range | Match name and venue by case-insensitive substring and category by case-insensitive equality. Combine supplied filters with AND and apply the upcoming-only rule. |
+| B3 | A signed-in user supplies a malformed or reversed date or price range | Return 400 with a message. Dates are UTC calendar dates with inclusive endpoints. Price endpoints are inclusive. Each endpoint can be omitted independently. |
+| U1 | A signed-in user browses, applies a filter, or clears the filters | Show the matching details. Distinguish an empty catalog, no matches, and a failed request. Clearing filters restores the upcoming list. |
+| U2 | An admin opens the dashboard and publishes, edits, or deletes an event | Show admin controls, report the result, and refresh the list. Ask for confirmation before deleting. Invalid or duplicate details keep the form open with the error. Regular users see browse and filter controls. |
+
+## HTTP contract
+
+- `GET /api/auth/me` returns `{ "user": { "id": "...", "email": "...", "role": "user" } }` for an active session. The role values are `user` and `admin`.
+- `POST /api/events` and `PUT /api/events/:id` accept the same fields: `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice`, and `seatsAvailable`. Each success response is an event object with those fields and `id`.
+- `DELETE /api/events/:id` returns an empty response on success.
+- `GET /api/events` and `GET /api/events/search` return arrays of event objects. The search query accepts `name`, `venue`, `category`, `fromDate`, `toDate`, `minPrice`, and `maxPrice`. Both reads require an active session.
+- Errors use `{ "error": "..." }`.
+
+## Decisions for this slice
+
+- Event codes have 1–48 ASCII letters, numbers, hyphens, or underscores and are stored in uppercase. Names and venues are required and capped at 120 characters. Categories are required and capped at 50. Surrounding whitespace is trimmed.
+- Event start instants must include a timezone. The API returns them in UTC. The editor accepts the operator's local date and time. Its browse date filters use UTC calendar days.
+- Ticket prices are in INR, with up to two decimal places, from zero to 9,999,999.99. PostgreSQL stores the price in paise. Available seats are whole numbers from zero to 2,147,483,647. Zero permits sold-out events.
+- Admin edit and delete controls appear on upcoming event cards. The API can edit or delete a stored event by ID. Booking records and their deletion constraints arrive in the booking milestone.
+- Registration never grants admin access. Run `npm run admin:promote -- <email>` from a trusted shell with the application's database configuration.
