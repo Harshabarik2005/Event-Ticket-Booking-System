@@ -5,6 +5,7 @@ import { upcomingQuery } from './event-search.js';
 import { bookTickets, BookingError, lockEventInventory } from './bookings.js';
 import { inTransaction } from './database.js';
 import { isUuid } from './ids.js';
+import { addEventSeats } from './add-seats.js';
 
 const eventColumns = `
   id, code, name, venue, category, starts_at AS "startsAt",
@@ -50,6 +51,10 @@ export function createEventsRouter(pool) {
   router.post('/:id/book', requireEventId, async (req, res) => {
     const booking = await bookTickets(pool, req.params.id, req.user.id, req.body?.tickets);
     res.status(201).json(booking);
+  });
+
+  router.post('/:id/add-seats', requireAdmin, requireEventId, async (req, res) => {
+    res.json(await addEventSeats(pool, req.params.id, req.body?.seats));
   });
 
   router.put('/:id', requireAdmin, requireEventId, async (req, res) => {
