@@ -59,6 +59,9 @@ export function createApp(pool) {
     }
     res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Sign in to view events.' });
   });
+  app.get('/api/events', (req, res) => {
+    res.json([]);
+  });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.type === 'entity.parse.failed') {
