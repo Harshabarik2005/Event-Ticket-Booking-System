@@ -39,7 +39,7 @@ export async function bookTickets(pool, eventId, userId, tickets) {
       INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor)
       VALUES ($1, $2, $3, $4)
       RETURNING id, user_id AS "userId", event_id AS "eventId", tickets, status,
-        booked_at AS "bookedAt", (total_price_minor::numeric / 100)::numeric(20, 2)::text AS "totalPrice"
+        booked_at AS "bookedAt", (total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice"
     `, [eventId, userId, tickets, event.ticket_price_minor]);
     return { ...booking, seatsAvailable: inventory.seats_available };
   });
