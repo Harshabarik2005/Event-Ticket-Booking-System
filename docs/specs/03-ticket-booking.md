@@ -13,6 +13,7 @@ A signed-in user can reserve tickets for an upcoming event and receive a confirm
 | T5 | Two different signed-in buyers compete for the last seat | Exactly one receives 201 and one receives 409. The event has zero seats left and one confirmed booking owned by the successful buyer. |
 | T6 | Saving the booking fails after the seat update | Roll back the seat update. No confirmation or partial booking is saved. |
 | T7 | An admin later reprices an event or tries to delete it or change its inventory | The confirmed booking keeps its original price. Once a booking exists, reject event deletion and changes to available seats through the general editor with 409. Other event details can still be edited. |
+| T8 | One buyer sends the same booking request ID more than once for the same event, including overlapping requests | Create one booking and deduct its tickets once. Return 201 for the successful request and 409 for each repeat. Direct the buyer to My Bookings. |
 | U1 | A buyer chooses a valid quantity from an event card and confirms | Show the confirmation and total, then refresh the displayed availability. Disable the Book button once the event starts or sells out. |
 | U2 | The last seat sells after another buyer opens the booking form | Show that the reservation failed and refresh the card so it shows the current availability. |
 

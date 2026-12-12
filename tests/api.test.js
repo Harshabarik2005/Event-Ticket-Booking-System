@@ -475,6 +475,35 @@ test('T4: bookings require an active session and an existing, upcoming, priced e
   assert.equal((await book(null, started.id, { tickets: 1 })).status, 401);
 });
 
+test('T8: two retries of the same booking reserve tickets only once', async () => {
+  const admin = await signInAsAdmin('retry-admin@example.org');
+  const buyer = await signInAs('retry-buyer@example.org');
+  const event = await publish(admin, eventDetails('BOOK-RETRY', {
+    seatsAvailable: 8,
+  }));
+
+  const body = {
+    tickets: 2,
+    requestId: 'a29bbead-f035-4b10-a6ad-6c2492412381',
+  };
+  const send = () => book(buyer, event.id, body);
+
+  const responses = await contendForEvent(event.id, [send, send, send]);
+
+  assert.deepEqual(
+    responses.map(response => response.status).sort(),
+    [201, 409, 409],
+  );
+  for (const response of responses.filter(response => response.status === 409)) {
+    assert.match((await response.json()).error, /already created a booking/i);
+  }
+
+  assert.equal(await readInventory(event.id), 6);
+  const bookings = await readBookings(event.id);
+  assert.equal(bookings.length, 1);
+  assert.equal(bookings[0].tickets, 2);
+});
+
 async function waitForLockWaiters(blockerPid, expected) {
   const deadline = Date.now() + 8000;
   do {
