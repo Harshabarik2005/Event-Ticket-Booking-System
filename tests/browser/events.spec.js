@@ -27,6 +27,19 @@ async function createFromForm(page, code, name) {
   await page.getByRole('button', { name: 'Save event' }).click();
 }
 
+test('U3: an admin can retry permissions while browsing the catalog', async ({ page }) => {
+  const event = await publishViaApi(page, 'BROWSER-PERMISSIONS', 'Permissions recital');
+  await page.route('**/api/auth/me', route =>
+    route.fulfill({ status: 503, json: { error: 'Unavailable' } }), { times: 1 });
+  await signIn(page, browserAdmin);
+  await expect(page.getByRole('article', { name: event.name })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('account permissions');
+  await expect(page.getByRole('button', { name: 'Create event' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry permissions' }).click();
+  await expect(page.getByRole('button', { name: 'Create event' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('U2 create: an admin publishes an event and sees all event details', async ({ page }) => {
   await signIn(page, browserAdmin);
   await createFromForm(page, 'BROWSER-CREATE', 'Jazz by the River');

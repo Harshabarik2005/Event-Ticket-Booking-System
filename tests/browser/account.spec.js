@@ -47,6 +47,7 @@ test('U3: the forms show registration and login errors from the server', async (
 
 test('U3: an unavailable events request gives recovery guidance instead of an empty list', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('ticket-booking-session', 'temporary-test-token'));
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { role: 'user' } } }));
   await page.route('**/api/events', route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));
   await page.goto('/');
   await expect(page.getByRole('alert')).toHaveText('Could not load events. Try refreshing the page.');
@@ -96,4 +97,13 @@ test('U3: an invalidated session returns the visitor to sign-in and clears the t
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in again.');
   expect(await page.evaluate(() => sessionStorage.getItem('ticket-booking-session'))).toBeNull();
+});
+
+test('U3: an expired permissions request returns the visitor to sign-in', async ({ page }) => {
+  await page.route('**/api/events', route => route.fulfill({ json: [] }));
+  await page.goto('/');
+  await page.evaluate(() => sessionStorage.setItem('ticket-booking-session', 'a'.repeat(43)));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in again.');
 });

@@ -19,6 +19,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | B3 | A signed-in user supplies a malformed or reversed date or price range | Return 400 with a message. Dates are UTC calendar dates with inclusive endpoints. Price endpoints are inclusive. Each endpoint can be omitted independently. |
 | U1 | A signed-in user browses, applies a filter, or clears the filters | Show the matching details. Distinguish an empty catalog, no matches, and a failed request. Clearing filters restores the upcoming list. |
 | U2 | An admin opens the dashboard and publishes, edits, or deletes an event | Show admin controls, report the result, and refresh the list. Ask for confirmation before deleting. Invalid or duplicate details keep the form open with the error. Regular users see browse and filter controls. |
+| U3 | Account permissions fail to load while the catalog is available | Keep browsing available, explain the failure, and let the user retry permissions. An expired session returns the user to sign-in. |
 
 ## HTTP contract
 

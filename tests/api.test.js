@@ -168,13 +168,6 @@ test('L3: signing out revokes only the current session', async () => {
   assert.equal((await getEvents(second)).status, 200);
 });
 
-test('D2: a signed-in user receives an empty array when there are no events', async () => {
-  const token = await signInAs('empty-events@example.org');
-  const response = await getEvents(token);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), []);
-});
-
 test('D3: only strictly future events appear in the upcoming list', async () => {
   const token = await signInAs('upcoming@example.org');
   await database.pool.query("INSERT INTO events (name, starts_at) VALUES ('Past', now() - interval '1 day'), ('Started', now())");
@@ -183,6 +176,13 @@ test('D3: only strictly future events appear in the upcoming list', async () => 
   const events = await (await getEvents(token)).json();
   assert.deepEqual(events.map(event => event.name), ['Tomorrow', 'Later']);
   assert.ok(events.every(event => event.id && new Date(event.startsAt) > new Date()));
+});
+
+test('D2: a signed-in user receives an empty array when there are no events', async () => {
+  const token = await signInAs('empty-events@example.org');
+  const response = await getEvents(token);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
 });
 
 test('A1: registration cannot grant admin access and promotion changes the stored role', async () => {
