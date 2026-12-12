@@ -9,7 +9,7 @@ import { addEventSeats, lockEventInventory } from './event-inventory.js';
 import { ActionError } from './action-error.js';
 
 const eventColumns = `
-  id, code, name, venue, category, starts_at AS "startsAt",
+  id, revision, code, name, venue, category, starts_at AS "startsAt",
   ticket_price_minor::float / 100 AS "ticketPrice", seats_available AS "seatsAvailable"
 `;
 
@@ -62,7 +62,7 @@ export function createEventsRouter(pool) {
   });
 
   router.post('/:id/add-seats', requireAdmin, requireEventId, async (req, res) => {
-    res.json(await addEventSeats(pool, req.params.id, req.body?.seats));
+    res.json(await addEventSeats(pool, req.params.id, req.user.id, req.body?.seats, req.body?.requestId));
   });
 
   router.put('/:id', requireAdmin, requireEventId, async (req, res) => {
@@ -71,6 +71,9 @@ export function createEventsRouter(pool) {
     const event = await inTransaction(pool, async client => {
       const inventory = await lockEventInventory(client, id);
       if (!inventory) return null;
+      if (req.body.revision !== inventory.revision) {
+        throw new ActionError(409, 'Event details changed or the revision is missing. Refresh and reopen the editor.');
+      }
       if (inventory.seats_available !== req.body.seatsAvailable) {
         const { rows: [{ hasBookings }] } = await client.query(
           'SELECT EXISTS (SELECT 1 FROM bookings WHERE event_id = $1) AS "hasBookings"', [id],
@@ -86,7 +89,7 @@ export function createEventsRouter(pool) {
         }
       }
       const { rows: [updated] } = await client.query(`
-        UPDATE events SET code = $1, name = $2, venue = $3, category = $4,
+        UPDATE events SET revision = revision + 1, code = $1, name = $2, venue = $3, category = $4,
           starts_at = $5, ticket_price_minor = $6, seats_available = $7
         WHERE id = $8 RETURNING ${eventColumns}
       `, [...fields, id]);

@@ -6,6 +6,7 @@ import { formatSeatCount } from './seat-label.js';
 
 export function AddSeatsForm({ event, token, onCancel, onSaved, onSessionExpired }) {
   const [pending, setPending] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState('');
   const started = useEventStarted(event.startsAt);
 
@@ -17,7 +18,7 @@ export function AddSeatsForm({ event, token, onCancel, onSaved, onSessionExpired
     setPending(true);
     try {
       const result = await authorizedRequest(token, '/api/events/' + event.id + '/add-seats', {
-        method: 'POST', body: { seats },
+        method: 'POST', body: { seats, requestId },
       });
       onSaved('Seats added. ' + formatSeatCount(result.seatsAvailable) + ' available.');
     } catch (error) {

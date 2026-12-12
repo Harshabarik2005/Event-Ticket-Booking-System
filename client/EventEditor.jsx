@@ -30,6 +30,7 @@ export function EventEditor({ token, record, onCancel, onSaved, onSessionExpired
         seatsAvailable: Number(fields.get('seatsAvailable')),
       };
       if (record.id) {
+        details.revision = record.revision;
         details.expectedSeatsAvailable = record.seatsAvailable;
       }
       const path = record.id ? '/api/events/' + record.id : '/api/events';

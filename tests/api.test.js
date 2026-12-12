@@ -19,7 +19,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  await database.pool.query('TRUNCATE TABLE bookings, sessions, events, users');
+  await database.pool.query('TRUNCATE TABLE seat_additions, bookings, sessions, events, users');
 });
 
 after(async () => {
@@ -245,7 +245,7 @@ test('E1: an admin publishes an event that a signed-in visitor can browse', asyn
   const details = eventDetails('  jazz_01  ');
   const saved = await publish(admin, details);
   assert.match(saved.id, /^[a-f\d-]{36}$/);
-  assert.deepEqual(saved, { ...details, id: saved.id, code: 'JAZZ_01' });
+  assert.deepEqual(saved, { ...details, revision: 1, id: saved.id, code: 'JAZZ_01' });
   const catalog = await getEvents(visitor);
   assert.equal(catalog.status, 200);
   assert.deepEqual((await catalog.json()).find(event => event.id === saved.id), saved);
@@ -303,15 +303,15 @@ test('E4: admin edits preserve the event ID and reject invalid or conflicting ch
   const revised = { ...details, name: 'Updated Jazz', venue: 'Studio', ticketPrice: 310.5, seatsAvailable: 0 };
   const path = '/' + original.id;
   const update = await eventRequest('PUT', path, token, {
-  ...revised,
-  expectedSeatsAvailable: original.seatsAvailable,
-});
+    ...revised, revision: original.revision, expectedSeatsAvailable: original.seatsAvailable,
+  });
   assert.equal(update.status, 200);
   const updated = await update.json();
-  assert.deepEqual(updated, { ...revised, id: original.id });
+  assert.deepEqual(updated, { ...revised, revision: original.revision + 1, id: original.id });
 
-  const duplicate = await eventRequest('PUT', path, token, { ...revised, code: ' taken ' });
+  const duplicate = await eventRequest('PUT', path, token, { ...updated, code: ' taken ' });
   assert.equal(duplicate.status, 409);
+  assert.match((await duplicate.json()).error, /event code/i);
   assert.equal((await eventRequest('PUT', path, token, { ...revised, venue: '' })).status, 400);
   assert.equal((await eventRequest('PUT', path, visitor, details)).status, 403);
   assert.equal((await eventRequest('PUT', path, null, details)).status, 401);
@@ -608,7 +608,7 @@ test('T7a: repricing retains the confirmed price and admins cannot delete a book
   const event = await publish(admin, details);
   assert.equal((await book(buyer, event.id, { tickets: 2 })).status, 201);
   const repriced = await eventRequest('PUT', '/' + event.id, admin,
-    { ...details, ticketPrice: 330, seatsAvailable: 1 });
+    { ...event, ticketPrice: 330, seatsAvailable: 1 });
   assert.equal(repriced.status, 200);
   assert.equal((await repriced.json()).ticketPrice, 330);
   const deletion = await eventRequest('DELETE', '/' + event.id, admin);
@@ -662,7 +662,7 @@ test('T7b: an admin edit waiting on a concurrent reservation cannot overwrite it
   const event = await publish(admin, details);
 
   const [staleEdit] = await contendForEvent(event.id, [
-    () => eventRequest('PUT', '/' + event.id, admin, { ...details, name: 'Changed name' }),
+    () => eventRequest('PUT', '/' + event.id, admin, { ...event, name: 'Changed name' }),
   ], async gate => {
     await gate.query('UPDATE events SET seats_available = 1 WHERE id = $1', [event.id]);
     await gate.query(
@@ -743,7 +743,7 @@ test('H1: only the current buyer sees their bookings, ordered newest first, at t
   assert.equal(newer.status, 201);
   const second = await newer.json();
   assert.equal((await eventRequest('PUT', '/' + event.id, admin, {
-    ...details, name: 'Riverside Jazz Finale', seatsAvailable: 6, ticketPrice: 500,
+    ...event, name: 'Riverside Jazz Finale', seatsAvailable: 6, ticketPrice: 500,
   })).status, 200);
 
   const response = await bookingRequest('me', owner);

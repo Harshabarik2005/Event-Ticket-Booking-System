@@ -18,10 +18,11 @@ An administrator can add seats to an upcoming event. If the event is sold out, a
 
 - `POST /api/events/:id/add-seats` accepts a bearer token for an admin and a JSON body such as `{ "seats": 2 }`.
 - `seats` is a JSON integer from 1 to 2,147,483,647. It is an increment to the current availability.
+- The optional `requestId` must be a UUID. The browser generates it once per open form. Retrying a successful request with the same ID, admin and event returns 409. Opening a new form starts a fresh addition.
 - A successful response is `200` with `{ "id": "...", "seatsAvailable": 2 }`. Errors use `{ "error": "..." }`.
 
 ## Inventory
 
 The operation uses the same PostgreSQL event row lock as booking and cancellation. The capacity check includes confirmed reservations so those seats can still be restored if their owners cancel. Admins use the dedicated Add seats action on an upcoming event card.
 
-The form sends a UUID requestId per submission attempt. A retry by the same admin for the same event returns 409 after the first successful increment. A new intent uses a fresh ID. A rejected increment leaves its ID available for correction.
+The request ID and the increment commit together. A rejected addition leaves the ID available for a corrected quantity.

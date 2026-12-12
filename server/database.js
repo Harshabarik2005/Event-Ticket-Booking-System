@@ -26,6 +26,7 @@ export async function migrate(pool) {
   `);
   await pool.query(`
     ALTER TABLE events
+      ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1,
       ADD COLUMN IF NOT EXISTS code text,
       ADD COLUMN IF NOT EXISTS venue text,
       ADD COLUMN IF NOT EXISTS category text,
@@ -48,11 +49,18 @@ export async function migrate(pool) {
     CREATE INDEX IF NOT EXISTS bookings_user_history_index ON bookings (user_id, booked_at DESC, id DESC);
   `);
   await pool.query(`
-  ALTER TABLE bookings ADD COLUMN IF NOT EXISTS request_id uuid;
-  CREATE UNIQUE INDEX IF NOT EXISTS bookings_request_unique
-    ON bookings (user_id, event_id, request_id)
-    WHERE request_id IS NOT NULL;
-`);
+    ALTER TABLE bookings ADD COLUMN IF NOT EXISTS request_id uuid;
+    CREATE UNIQUE INDEX IF NOT EXISTS bookings_request_unique
+      ON bookings (user_id, event_id, request_id) WHERE request_id IS NOT NULL;
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS seat_additions (
+      event_id uuid NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      admin_id uuid NOT NULL REFERENCES users(id),
+      request_id uuid NOT NULL,
+      PRIMARY KEY (event_id, admin_id, request_id)
+    )
+  `);
 }
 
 export async function inTransaction(pool, work) {

@@ -21,12 +21,12 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | U2 | An admin opens the dashboard and publishes, edits, or deletes an event | Show admin controls, report the result, and refresh the list. Ask for confirmation before deleting. Invalid or duplicate details keep the form open with the error. Regular users see browse and filter controls. |
 | U3 | Account permissions fail to load while the catalog is available | Keep browsing available, explain the failure, and let the user retry permissions. An expired session returns the user to sign-in. |
 
-A full edit includes the details revision returned by the catalog. Reject a stale revision with 409 and retain the newer details. Booking and seat operations do not change the details revision.
-
 ## HTTP contract
 
 - `GET /api/auth/me` returns `{ "user": { "id": "...", "email": "...", "role": "user" } }` for an active session. The role values are `user` and `admin`.
-- `POST /api/events` and `PUT /api/events/:id` accept the same fields: `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice`, and `seatsAvailable`. Each success response is an event object with those fields and `id`.
+- `POST /api/events` and `PUT /api/events/:id` accept `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice`, and `seatsAvailable`. Each successful response includes those fields, `id` and `revision`.
+- Include the catalog's `revision` in each PUT. A successful edit increments it. Missing or stale revisions return 409. Booking, cancellation and seat additions leave this revision intact.
+- A PUT that changes availability must also send the original `expectedSeatsAvailable`. A mismatch or any booking history returns 409.
 - `DELETE /api/events/:id` returns an empty response on success.
 - `GET /api/events` and `GET /api/events/search` return arrays of event objects. The search query accepts `name`, `venue`, `category`, `fromDate`, `toDate`, `minPrice`, and `maxPrice`. Both reads require an active session.
 - Errors use `{ "error": "..." }`.
