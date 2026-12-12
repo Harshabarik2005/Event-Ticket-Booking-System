@@ -109,13 +109,23 @@ For My Bookings and cancellation, Codex helped cover ownership, the event-start 
 
 For admin seat additions, Codex helped specify count limits, test reopening a sold-out event, and share inventory locking and validation across booking and admin actions. The capacity test added seats while a booking was confirmed, then cancelled that booking to verify its seats could still be restored.
 
-During review, Codex suggested regression tests and code changes for stale seat counts, duplicate bookings, price changes at confirmation, and signing out of one session. I applied those changes in the following commits. The original messages lack co-author trailers, so I have recorded the assistance here while preserving the published history.
-
-| Change | Test commit | Implementation commit |
-| --- | --- | --- |
-| Stale seat count | `b822cfa` | `58c7293` |
-| Duplicate booking | `439d2fc` | `95d56a3` |
-| Price confirmation | `32a0069` | `0cc6f94` |
-| Session sign-out | `7cef95d` | `bb9c193` |
-
 Codex also helped implement permission recovery, isolate test data, and test stale event edits, repeated seat additions, authentication limits and admin invitations. It ran the API and Chrome suites, checked the database upgrade, captured the screenshots and updated this report.
+
+### Conversation history
+
+[Open the Codex conversation](prompts/Codex.txt) to read the original prompts, progress updates, answers and code examples in order. This is a plain-text copy of the user-visible conversation with local paths redacted.
+
+### AI assistance on eight earlier commits
+
+For these four fixes, I asked OpenAI Codex to show a failing test first, then propose the code changes and explain them. I applied and pushed the changes myself. These eight published commits lack a `Co-authored-by` trailer. The table records the assistance for each commit while keeping the original history intact.
+
+| Commit | Step | What Codex helped me do |
+| --- | --- | --- |
+| [`b822cfa`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/b822cfa81681a9aaea10b5b10352eaf689595316) | Test | Reproduce a stale venue edit that would erase five seats added by another admin. |
+| [`58c7293`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/58c72934b3ddc0f9c9984b446e8698992cb6884d) | Implementation | Send the original seat count with an edit and reject conflicting inventory changes. |
+| [`439d2fc`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/439d2fc7e98c7728be11e4fcaf950a4a28511465) | Test | Retry one booking with the same request ID and check that inventory decreases only once. |
+| [`95d56a3`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/95d56a38dabd8b3b122453f2139d8106810d246b) | Implementation | Reuse a request ID in the booking form and enforce uniqueness in PostgreSQL. |
+| [`32a0069`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/32a006963daae055591b106f85077fcc65c8c9ba) | Test | Confirm a ₹100 ticket after an admin raises the price to ₹120 and check that no seats are taken. |
+| [`0cc6f94`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/0cc6f947f2074ee3e3cc0cc577d5811bcbd85fca) | Implementation | Compare the displayed price with the locked event price and require a fresh confirmation if they differ. |
+| [`7cef95d`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/7cef95ddc34146e22ef2bd61f3dae682c09c7fbf) | Test | Sign in twice and verify that signing out revokes only the selected session. |
+| [`bb9c193`](https://github.com/Harshabarik2005/Event-Ticket-Booking-System/commit/bb9c193ad8ddef4443c61401a4676bcd10d09db7) | Implementation | Revoke the current token on the server and let the user retry if sign-out fails. |
