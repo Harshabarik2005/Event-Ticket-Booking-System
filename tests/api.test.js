@@ -1064,6 +1064,9 @@ test('R4: source limits cover registration and login across distinct accounts', 
 test('A2: promotion requires a current mailbox invitation and the matching signed-in account', async () => {
   const owner = await signInAs('invite@example.org');
   const other = await signInAs('other@example.org');
+  const secondLogin = await post('/api/auth/login', { email: 'invite@example.org', password: 'known password' });
+  const secondSession = (await secondLogin.json()).token;
+  assert.equal((await getEvents(secondSession)).status, 200);
   const { issueAdminInvite } = await import('../server/admin.js');
   const invite = await issueAdminInvite(database.pool, ' INVITE@example.org ');
   const redeem = (token, code) => fetch(baseUrl + '/api/auth/admin-invite', {
@@ -1077,7 +1080,9 @@ test('A2: promotion requires a current mailbox invitation and the matching signe
   assert.equal((await redeem(owner, invite.code)).status, 403);
   const replacement = await issueAdminInvite(database.pool, 'invite@example.org');
   assert.equal((await redeem(owner, invite.code)).status, 403);
-  assert.equal((await redeem(owner, replacement.code)).status, 204);
+  const claims = await Promise.all([redeem(owner, replacement.code), redeem(owner, replacement.code)]);
+  assert.deepEqual(claims.map(response => response.status).sort(), [204, 403]);
   assert.equal((await redeem(owner, replacement.code)).status, 403);
+  assert.equal((await getEvents(secondSession)).status, 401);
   assert.equal((await create()).status, 201);
 });

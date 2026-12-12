@@ -7,6 +7,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | ID | Given and when | Then |
 | --- | --- | --- |
 | A1 | A visitor registers with an admin role in the request | They still receive a regular account. The signed-in account endpoint reports the role stored in PostgreSQL. A trusted operator can invite an existing account. Promotion requires a signed-in account and the single-use code delivered to its registered mailbox. |
+| A2 | An invited account redeems the code | Only the matching account can redeem a live code. One simultaneous submission succeeds. Expired, replaced, or previously used codes return 403. Revoke the account's other sessions on promotion. |
 | E1 | An admin publishes an event with valid details | Return 201 and the saved event, including its ID. Signed-in users can see it in the upcoming list if its start is in the future. |
 | E2 | An admin sends incomplete details, an invalid timestamp, a negative or over-precise price, or a non-integer seat count | Return 400 with a field-specific message and preserve stored events. |
 | E3 | An admin publishes an event with a code already in use, including a case or whitespace variation | Return 409 with a clear message. Two concurrent requests for an unused code yield one success and one conflict. |
@@ -14,6 +15,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | E4a | An admin opens an event at 10 seats, another admin adds 5, and the first saves a venue change from the old form | Return 409. Keep 15 available seats and the original venue. |
 | E5 | An admin deletes an event | Return 204. The event disappears from browse and search. A missing event ID returns 404 for edit and delete. |
 | E6 | An anonymous user or a signed-in regular user attempts an event mutation | Return 401 for the anonymous user and 403 for the regular user. Preserve the event data. |
+| E7 | Two editors open the same event and one saves a new price | The older edit returns 409. The newer price and other stored details survive. |
 | B1 | A signed-in user browses upcoming events | Return only events starting after the current time, ordered by start time. Include code, venue, category, ticket price, and available seats in each event. |
 | B2 | A signed-in user searches by name, venue, category, date range, or price range | Match name and venue by case-insensitive substring and category by case-insensitive equality. Combine supplied filters with AND and apply the upcoming-only rule. |
 | B3 | A signed-in user supplies a malformed or reversed date or price range | Return 400 with a message. Dates are UTC calendar dates with inclusive endpoints. Price endpoints are inclusive. Each endpoint can be omitted independently. |
@@ -24,6 +26,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 ## HTTP contract
 
 - `GET /api/auth/me` returns `{ "user": { "id": "...", "email": "...", "role": "user" } }` for an active session. The role values are `user` and `admin`.
+- `POST /api/auth/admin-invite` accepts `{ "code": "..." }` with a bearer token. Success returns 204. Missing or expired sessions receive 401.
 - `POST /api/events` and `PUT /api/events/:id` accept `code`, `name`, `venue`, `category`, `startsAt`, `ticketPrice`, and `seatsAvailable`. Each successful response includes those fields, `id` and `revision`.
 - Include the catalog's `revision` in each PUT. A successful edit increments it. Missing or stale revisions return 409. Booking, cancellation and seat additions leave this revision intact.
 - A PUT that changes availability must also send the original `expectedSeatsAvailable`. A mismatch or any booking history returns 409.

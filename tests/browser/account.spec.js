@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { invitedUser } from '../support/browser-admin.js';
 
 async function fillCredentials(page, email, password) {
   await page.getByLabel('Email address').fill(email);
@@ -28,6 +29,22 @@ test('U2: a signed-in visitor sees the empty dashboard and stays signed in after
   await expect(page.getByText('No upcoming events yet.')).toBeVisible();
   await page.reload();
   await expect(page.getByText('No upcoming events yet.')).toBeVisible();
+});
+
+test('An invited user can correct a failed code and gain admin controls after sign-in', async ({ page }) => {
+  await page.goto('/#admin-invite');
+  await fillCredentials(page, invitedUser.email, invitedUser.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const code = page.getByLabel('Invitation code');
+  const accept = page.getByRole('button', { name: 'Accept invitation' });
+  await expect(code).toBeVisible();
+  await code.fill('invalid');
+  await accept.click();
+  await expect(page.getByRole('alert')).toContainText('invalid or has expired');
+  await code.fill(process.env.TEST_ADMIN_INVITE);
+  await accept.click();
+  await expect(page.getByRole('button', { name: 'Create event' })).toBeVisible();
+  await expect(page).toHaveURL(/#events$/);
 });
 
 test('U3: the forms show registration and login errors from the server', async ({ page }) => {
