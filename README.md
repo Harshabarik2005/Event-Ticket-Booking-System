@@ -2,6 +2,8 @@
 
 Visitors can register, sign in, browse upcoming events, and book tickets. My Bookings shows each buyer's history and lets them cancel before the event starts. Administrators can publish and edit events, add seats, and delete events that have no bookings.
 
+The project uses JavaScript throughout, with React and Vite in the browser, Express on Node.js for the API, and PostgreSQL for persistence. I chose JavaScript so I could explain the same language across the UI, API, and tests.
+
 ## Run locally
 
 Use Node.js 22.12 or later and a PostgreSQL 16+ database. Install packages with `npm ci`. Copy `.env.example` to `.env` and set `DATABASE_URL` to your local database. The database account needs permission to create tables in its schema. The API creates the tables on startup.
@@ -22,6 +24,31 @@ Choose **My Bookings** to review confirmations and cancelled bookings. For an el
 
 As an admin, choose **Add seats** on an upcoming event card and enter the number of extra seats. The updated inventory appears on the card and buyers can book a reopened event.
 
+## Screenshots
+
+These screens show the same two sample events in Chrome. The buyer kept two concert tickets and cancelled one workshop ticket.
+
+<details open>
+<summary>Upcoming events before booking</summary>
+
+![Two upcoming events with prices, seat counts and booking controls](docs/screenshots/catalog.png)
+
+</details>
+
+<details>
+<summary>My Bookings after cancellation</summary>
+
+![A confirmed concert booking and a cancelled workshop booking](docs/screenshots/bookings.png)
+
+</details>
+
+<details>
+<summary>Admin dashboard after both transactions</summary>
+
+![Admin controls and updated availability of 22 concert seats and 6 workshop seats](docs/screenshots/admin.png)
+
+</details>
+
 ## Run the tests
 
 ```sh
@@ -33,26 +60,36 @@ npm run build
 
 The API and browser suites each start a temporary PostgreSQL server by default. To use an existing test database, set `TEST_DATABASE_URL` in your environment or `.env`. Each suite creates and drops its own randomly named schema, so the database account needs permission to create schemas. Set `PLAYWRIGHT_CHANNEL=chrome` in the environment to use an installed Google Chrome for the browser tests.
 
-## Milestone 5 test report
+## Test report
 
 | Check | Result |
 | --- | --- |
-| HTTP integration with PostgreSQL | 39 passed |
-| Playwright in Chrome | 18 passed |
+| HTTP integration with PostgreSQL | 48 passed |
+| Playwright in Chrome | 24 passed |
 | React production build | Passed |
 | Last-seat contention | Two HTTP buyers waited on the same PostgreSQL row. One received 201, one received 409, and one confirmed booking was stored. |
-| Database upgrade | An existing milestone 3 booking remained visible and cancellable after the upgrade |
+| Database upgrade | Applying the migration twice to the previous schema preserved an existing session and booking. The buyer could cancel after the upgrade. |
 | Cancellation contention | Two requests waited on the same event row. One received 200, one received 409, and the seats were restored once. |
 | Cancellation rollback | A failed seat update preserved the confirmed booking and inventory, so the owner could retry. |
 | Seat additions | Concurrent increments both succeeded when they fit. At the limit, one succeeded and one returned 409. |
+| Lost response | The server applied five extra seats, then the browser lost the response. Retrying the same form left 15 seats from an initial 10. |
+| Concurrent edits | A stale venue edit received 409 and preserved another editor's price change. |
+| Authentication limits | Requests over the limit received 429. A login attempt could proceed again after the window expired. |
+| Admin invitation | Only the invited account could redeem a current code. Two simultaneous claims produced one 204 and one 403. |
 
 ## Design
 
 React handles the forms and dashboard and calls the Express API. PostgreSQL stores accounts, sessions, events, and bookings. Registration normalizes email before relying on the database's uniqueness constraint. Passwords are salted and hashed with scrypt. Sign-in issues an opaque bearer token that lasts one hour. The API stores its digest, and React keeps the token in session storage so it survives a reload in the same tab.
 
+Sign-out revokes only the current session. Before hashing passwords, the API allows 30 registration requests and 120 login requests per source IP each minute. It also limits logins to 10 per normalized email per minute. Requests over a limit receive HTTP 429 with a 60-second retry delay. These counts include successful requests. Express uses the connecting IP, so clients behind the local Vite proxy share the source limit.
+
 The server checks the account's stored role for every event mutation. It stores prices in paise and enforces unique event codes in PostgreSQL. Browse and search share the upcoming-only rule. Search combines the supplied filters and treats date endpoints as inclusive UTC calendar days.
 
+An event edit must include the `revision` returned by the catalog. The server checks it under the event lock and increments it on save. A stale editor receives 409 and must reload before saving. Seat changes have a separate availability check.
+
 Booking locks the event row before checking the start time and inventory. It saves the confirmed booking and decrements inventory in one transaction. The booking stores the unit price at reservation time and PostgreSQL calculates the total in paise.
+
+The browser sends the displayed unit price as `expectedTicketPrice` so a price change requires a fresh confirmation. Booking and Add seats each generate a `requestId` when the form opens. A retry with that ID after a successful transaction receives 409 and leaves inventory unchanged. API clients must supply these optional fields to get the same protections.
 
 Booking history is scoped to the signed-in account. Cancellation takes the same event row lock before checking the start time. A confirmed-to-cancelled update and seat restoration form a single transaction.
 
@@ -72,4 +109,13 @@ For My Bookings and cancellation, Codex helped cover ownership, the event-start 
 
 For admin seat additions, Codex helped specify count limits, test reopening a sold-out event, and share inventory locking and validation across booking and admin actions. The capacity test added seats while a booking was confirmed, then cancelled that booking to verify its seats could still be restored.
 
-The assessment's transcript deliverable will use the complete original conversation exports or the permitted complete conversation copies at submission.
+During review, Codex suggested regression tests and code changes for stale seat counts, duplicate bookings, price changes at confirmation, and signing out of one session. I applied those changes in the following commits. The original messages lack co-author trailers, so I have recorded the assistance here while preserving the published history.
+
+| Change | Test commit | Implementation commit |
+| --- | --- | --- |
+| Stale seat count | `b822cfa` | `58c7293` |
+| Duplicate booking | `439d2fc` | `95d56a3` |
+| Price confirmation | `32a0069` | `0cc6f94` |
+| Session sign-out | `7cef95d` | `bb9c193` |
+
+Codex also helped implement permission recovery, isolate test data, and test stale event edits, repeated seat additions, authentication limits and admin invitations. It ran the API and Chrome suites, checked the database upgrade, captured the screenshots and updated this report.

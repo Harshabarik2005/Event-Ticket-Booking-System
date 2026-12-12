@@ -12,6 +12,7 @@ An administrator can add seats to an upcoming event. If the event is sold out, a
 | S4 | The event has reached its start time or has no configured seat count or ticket price | Return 409 with the reason. A request that waits for the event lock uses the database clock after acquiring it. |
 | S5 | Available seats plus confirmed tickets plus the requested addition would exceed 2,147,483,647 | Return 409 and preserve inventory. The exact limit is allowed. Cancelled tickets no longer count as confirmed reservations. |
 | S6 | Two admins add seats to the same event at the same time | Apply both valid increments if they fit. When only one fits, return one 200 and one 409 with a final count at the limit. |
+| S7 | An admin submits the same request ID twice for one event, either concurrently or after losing the response | Apply the increment once. Return 200 for the successful addition and 409 for the duplicate. A new request ID allows a separate addition. |
 | U1 | On the dashboard, an admin adds seats to a sold-out event | Refresh the card and enable Book. Regular users can book the seats through the updated catalog. |
 
 ## HTTP contract
