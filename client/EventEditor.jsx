@@ -29,6 +29,9 @@ export function EventEditor({ token, record, onCancel, onSaved, onSessionExpired
         ticketPrice: Number(fields.get('ticketPrice')),
         seatsAvailable: Number(fields.get('seatsAvailable')),
       };
+      if (record.id) {
+        details.expectedSeatsAvailable = record.seatsAvailable;
+      }
       const path = record.id ? '/api/events/' + record.id : '/api/events';
       await authorizedRequest(token, path, { method: record.id ? 'PUT' : 'POST', body: details });
       onSaved(record.id ? 'Event updated.' : 'Event published.');

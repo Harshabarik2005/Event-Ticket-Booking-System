@@ -71,6 +71,12 @@ export function createEventsRouter(pool) {
         if (hasBookings) {
           throw new ActionError(409, 'Available seats cannot be changed here once the event has bookings.');
         }
+        if (req.body.expectedSeatsAvailable !== inventory.seats_available) {
+          throw new ActionError(
+            409,
+            'Available seats have changed or were not confirmed. Reload the dashboard and reopen the editor.',
+          );
+        }
       }
       const { rows: [updated] } = await client.query(`
         UPDATE events SET code = $1, name = $2, venue = $3, category = $4,

@@ -11,6 +11,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | E2 | An admin sends incomplete details, an invalid timestamp, a negative or over-precise price, or a non-integer seat count | Return 400 with a field-specific message and preserve stored events. |
 | E3 | An admin publishes an event with a code already in use, including a case or whitespace variation | Return 409 with a clear message. Two concurrent requests for an unused code yield one success and one conflict. |
 | E4 | An admin edits an existing event | Return 200 with the changed details and the same ID. Keeping the event's own code succeeds. An invalid update or another event's code leaves the original details intact. |
+| E4a | An admin opens an event at 10 seats, another admin adds 5, and the first saves a venue change from the old form | Return 409. Keep 15 available seats and the original venue. |
 | E5 | An admin deletes an event | Return 204. The event disappears from browse and search. A missing event ID returns 404 for edit and delete. |
 | E6 | An anonymous user or a signed-in regular user attempts an event mutation | Return 401 for the anonymous user and 403 for the regular user. Preserve the event data. |
 | B1 | A signed-in user browses upcoming events | Return only events starting after the current time, ordered by start time. Include code, venue, category, ticket price, and available seats in each event. |

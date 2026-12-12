@@ -268,7 +268,10 @@ test('E4: admin edits preserve the event ID and reject invalid or conflicting ch
   await publish(token, eventDetails('TAKEN'));
   const revised = { ...details, name: 'Updated Jazz', venue: 'Studio', ticketPrice: 310.5, seatsAvailable: 0 };
   const path = '/' + original.id;
-  const update = await eventRequest('PUT', path, token, revised);
+  const update = await eventRequest('PUT', path, token, {
+  ...revised,
+  expectedSeatsAvailable: original.seatsAvailable,
+});
   assert.equal(update.status, 200);
   const updated = await update.json();
   assert.deepEqual(updated, { ...revised, id: original.id });
