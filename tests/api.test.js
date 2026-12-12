@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { after, before, test } from 'node:test';
+import { after, before, beforeEach, test } from 'node:test';
 import { once } from 'node:events';
 import { createApp } from '../server/app.js';
 import { migrate } from '../server/database.js';
@@ -16,6 +16,10 @@ before(async () => {
   server = createApp(database.pool).listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = 'http://127.0.0.1:' + server.address().port;
+});
+
+beforeEach(async () => {
+  await database.pool.query('TRUNCATE TABLE bookings, sessions, events, users');
 });
 
 after(async () => {

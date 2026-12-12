@@ -9,6 +9,8 @@ import { formatPrice } from './price.js';
 
 export function UpcomingEvents({ token, onSessionExpired }) {
   const [role, setRole] = useState(null);
+  const [profileError, setProfileError] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [events, setEvents] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activeForm, setActiveForm] = useState(null);
@@ -19,11 +21,19 @@ export function UpcomingEvents({ token, onSessionExpired }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    setRole(null);
+    setProfileError(false);
     authorizedRequest(token, '/api/auth/me', { signal: controller.signal })
-      .then(profile => setRole(profile.user.role))
-      .catch(() => {});
+      .then(profile => {
+        if (!controller.signal.aborted) setRole(profile.user.role);
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) onSessionExpired();
+        else setProfileError(true);
+      });
     return () => controller.abort();
-  }, [token]);
+  }, [token, onSessionExpired, profileAttempt]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,6 +107,13 @@ export function UpcomingEvents({ token, onSessionExpired }) {
           </button>
         )}
       </div>
+      {profileError && (
+        <div className="mt-4">
+          <p role="alert" className="text-red-800">Could not load your account permissions.</p>
+          <button type="button" onClick={() => setProfileAttempt(attempt => attempt + 1)}
+            className="font-semibold text-emerald-800 underline underline-offset-4">Retry permissions</button>
+        </div>
+      )}
       {feedback && (
         <p role={feedback.isError ? 'alert' : 'status'} className={feedback.isError ? 'mt-4 text-red-800' : 'mt-4 text-emerald-800'}>
           {feedback.message}
