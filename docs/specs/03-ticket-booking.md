@@ -21,6 +21,7 @@ A signed-in user can reserve tickets for an upcoming event and receive a confirm
 ## HTTP contract
 
 - `POST /api/events/:id/book` requires a bearer token and a JSON body such as `{ "tickets": 2 }`. Quantity is a JSON integer from 1 to 2,147,483,647.
+- The browser sends two optional fields. `requestId` is a UUID reused on retries of the same form. A previously successful ID for that buyer and event returns 409. `expectedTicketPrice` is the numeric INR unit price displayed to the buyer. A different price on the locked event returns 409 before seats are reserved. Invalid values return 400.
 - A successful 201 response returns `id`, `userId`, `eventId`, `tickets`, `totalPrice`, `bookedAt`, `status`, and the remaining `seatsAvailable`. The buyer comes from the active session. The price uses a decimal string with two places in INR so even large totals retain every paise.
 - Errors use `{ "error": "..." }`.
 

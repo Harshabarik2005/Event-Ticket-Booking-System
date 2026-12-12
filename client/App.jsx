@@ -43,23 +43,19 @@ export default function App() {
   }, [clearSession]);
 
   async function signOut() {
-  if (signingOut) return;
-  setSigningOut(true);
-  setSignOutError('');
-
-  try {
-    await authorizedRequest(token, '/api/auth/logout', { method: 'POST' });
-    clearSession();
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await authorizedRequest(token, '/api/auth/logout', { method: 'POST' });
       clearSession();
-    } else {
-      setSignOutError('Could not confirm sign-out. Try signing out again.');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) clearSession();
+      else setSignOutError('Could not confirm sign-out. Try signing out again.');
+    } finally {
+      setSigningOut(false);
     }
-  } finally {
-    setSigningOut(false);
   }
-}
 
   return (
     <div className="min-h-dvh">
@@ -73,13 +69,13 @@ export default function App() {
               onClick={signOut}
               disabled={signingOut}
             >
-            {signingOut ? 'Signing out…' : 'Sign out'}
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
           )}
         </div>
         {token && signOutError && (
           <p role="alert" className="mx-auto max-w-6xl px-6 pb-2 text-red-800">
-          {signOutError}
+            {signOutError}
           </p>
         )}
         {token && (

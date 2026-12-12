@@ -21,7 +21,7 @@ export async function addEventSeats(pool, eventId, adminId, seats, requestId) {
   if (!isSeatCount(seats, 1)) {
     throw new ActionError(400, 'Seats to add must be a whole number from 1 to 2,147,483,647.');
   }
-  if (requestId !== undefined && (typeof requestId !== 'string' || !isUuid(requestId))) {
+  if (requestId !== undefined && !isUuid(requestId)) {
     throw new ActionError(400, 'Seat addition request ID must be a UUID.');
   }
   return inTransaction(pool, async client => {

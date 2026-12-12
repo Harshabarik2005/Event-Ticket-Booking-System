@@ -21,7 +21,7 @@ test('Booking UI confirms the quantity, exact total, and remaining inventory', a
     page.getByRole('button', { name: 'Confirm booking' }).click(),
   ]);
 
-expect(confirmation.postDataJSON().expectedTicketPrice).toBe(event.ticketPrice);
+  expect(confirmation.postDataJSON().expectedTicketPrice).toBe(event.ticketPrice);
   await expect(page.getByText(/Booking confirmed for The Waterfront Show/)).toContainText('₹591.50');
   await expect(card).toContainText('1 seat');
 });

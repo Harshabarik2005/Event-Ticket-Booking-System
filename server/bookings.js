@@ -42,13 +42,13 @@ export async function cancelBooking(pool, bookingId, userId) {
   });
 }
 
-export async function bookTickets(pool, eventId, userId, tickets, {requestId, expectedUnitPriceMinor} = {}) {
+export async function bookTickets(pool, eventId, userId, tickets, { requestId, expectedUnitPriceMinor } = {}) {
   if (!isSeatCount(tickets, 1)) {
     throw new ActionError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
   }
 
-  if (requestId !== undefined && (typeof requestId !== 'string' || !isUuid(requestId))) {
-  throw new ActionError(400, 'Booking request ID must be a UUID.');
+  if (requestId !== undefined && !isUuid(requestId)) {
+    throw new ActionError(400, 'Booking request ID must be a UUID.');
   }
 
   return inTransaction(pool, async client => {
@@ -56,9 +56,8 @@ export async function bookTickets(pool, eventId, userId, tickets, {requestId, ex
     if (!event) throw new ActionError(404, 'Event not found.');
     if (requestId !== undefined) {
       const prior = await client.query(`
-      SELECT 1
-      FROM bookings
-      WHERE user_id = $1 AND event_id = $2 AND request_id = $3
+        SELECT 1 FROM bookings
+        WHERE user_id = $1 AND event_id = $2 AND request_id = $3
       `, [userId, eventId, requestId]);
       if (prior.rowCount > 0) {
         throw new ActionError(409, 'This request already created a booking. Check My Bookings.');
@@ -81,9 +80,8 @@ export async function bookTickets(pool, eventId, userId, tickets, {requestId, ex
       INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor, request_id)
       VALUES ($1, $2, $3, $4, $5)
       RETURNING id, user_id AS "userId", event_id AS "eventId", tickets, status,
-      booked_at AS "bookedAt", ${totalPrice}
-      `, [eventId, userId, tickets, event.ticket_price_minor, requestId ?? null]
-    );
+        booked_at AS "bookedAt", ${totalPrice}
+    `, [eventId, userId, tickets, event.ticket_price_minor, requestId ?? null]);
     return { ...booking, seatsAvailable: inventory.seats_available };
   });
 }

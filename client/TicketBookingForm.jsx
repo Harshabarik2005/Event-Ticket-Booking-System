@@ -25,21 +25,20 @@ export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnava
         },
       });
       onConfirmed(receipt, event.name);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-          onSessionExpired();
-        } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
-          onUnavailable(error.message);
-        } else {
-          setError(error instanceof ApiError
-            ? error.message
-            : 'Booking status is unknown. Check My Bookings before starting a new purchase.'
-          );
-        }
-      } finally {
-        setPending(false);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        onUnavailable(error.message);
+      } else {
+        setError(error instanceof ApiError
+          ? error.message
+          : 'Booking status is unknown. Check My Bookings before starting a new purchase.');
       }
+    } finally {
+      setPending(false);
     }
+  }
 
   return (
     <section aria-labelledby="booking-heading" className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
