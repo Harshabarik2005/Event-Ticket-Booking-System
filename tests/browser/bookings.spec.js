@@ -13,7 +13,15 @@ test('Booking UI confirms the quantity, exact total, and remaining inventory', a
   await expect(quantity).toHaveAttribute('max', '3');
   await quantity.fill('2');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole('button', { name: 'Confirm booking' }).click();
+  const [confirmation] = await Promise.all([
+    page.waitForRequest(request =>
+      request.method() === 'POST' &&
+      new URL(request.url()).pathname === '/api/events/' + event.id + '/book'
+    ),
+    page.getByRole('button', { name: 'Confirm booking' }).click(),
+  ]);
+
+expect(confirmation.postDataJSON().expectedTicketPrice).toBe(event.ticketPrice);
   await expect(page.getByText(/Booking confirmed for The Waterfront Show/)).toContainText('₹591.50');
   await expect(card).toContainText('1 seat');
 });

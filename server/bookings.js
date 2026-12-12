@@ -42,7 +42,7 @@ export async function cancelBooking(pool, bookingId, userId) {
   });
 }
 
-export async function bookTickets(pool, eventId, userId, tickets, {requestId} = {}) {
+export async function bookTickets(pool, eventId, userId, tickets, {requestId, expectedUnitPriceMinor} = {}) {
   if (!isSeatCount(tickets, 1)) {
     throw new ActionError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
   }
@@ -67,6 +67,9 @@ export async function bookTickets(pool, eventId, userId, tickets, {requestId} = 
     await assertEventIsUpcoming(client, eventId);
     if (event.seats_available === null || event.ticket_price_minor === null) {
       throw new ActionError(409, 'Ticket booking is unavailable for this event.');
+    }
+    if (expectedUnitPriceMinor !== undefined && expectedUnitPriceMinor !== event.ticket_price_minor) {
+      throw new ActionError(409, 'The ticket price changed. Review the new price and confirm again.');
     }
     if (event.seats_available < tickets) throw new ActionError(409, 'Not enough seats are available.');
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAdmin, requireSession } from './sessions.js';
-import { EventInputError, eventValues } from './event-input.js';
+import { EventInputError, eventValues, priceInPaise } from './event-input.js';
 import { upcomingQuery } from './event-search.js';
 import { bookTickets } from './bookings.js';
 import { inTransaction } from './database.js';
@@ -50,15 +50,16 @@ export function createEventsRouter(pool) {
   });
 
   router.post('/:id/book', requireEventId, async (req, res) => {
-  const booking = await bookTickets(
-    pool,
-    req.params.id,
-    req.user.id,
-    req.body?.tickets,
-    { requestId: req.body?.requestId },
-  );
-  res.status(201).json(booking);
-});
+    const quote = req.body?.expectedTicketPrice;
+    const expectedUnitPriceMinor = quote === undefined
+      ? undefined
+      : priceInPaise(quote, 'Expected ticket price');
+
+    const booking = await bookTickets(pool, req.params.id, req.user.id, req.body?.tickets, {
+      requestId: req.body?.requestId, expectedUnitPriceMinor,
+    });
+    res.status(201).json(booking);
+  });
 
   router.post('/:id/add-seats', requireAdmin, requireEventId, async (req, res) => {
     res.json(await addEventSeats(pool, req.params.id, req.body?.seats));
