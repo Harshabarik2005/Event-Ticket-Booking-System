@@ -11,6 +11,7 @@ A first-time visitor can create an account, sign in, and reach their upcoming ev
 | R3 | A second registration uses the same email with different capitalization or surrounding spaces | Return 409. The original account and password still work. |
 | L1 | The registered user signs in with the same credentials | Return 200 with a bearer token. Email matching ignores case and surrounding spaces. Passwords are matched exactly. |
 | L2 | A visitor signs in with an unknown email or a wrong password | Return 401 with the same message in both cases. Issue no token. |
+| L3 | A user signs in twice and signs out of the first session | Return 204. The first token now receives 401 on protected requests. The second token still works. |
 | D1 | An anonymous visitor requests the events list, or presents an unrecognized or expired token | Return 401. |
 | D2 | A signed-in user requests the list with an empty database | Return 200 and an empty JSON array. |
 | D3 | The only stored event has already started | The authenticated list is still empty. Upcoming means the start instant is strictly in the future. |

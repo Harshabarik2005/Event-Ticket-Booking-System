@@ -138,6 +138,36 @@ test('D1: missing, invalid, and expired sessions cannot list events', async () =
   assert.match((await expired.json()).error, /sign in/i);
 });
 
+test('L3: signing out revokes only the current session', async () => {
+  const credentials = {
+    email: 'logout-sessions@example.org',
+    password: 'two independent logins',
+  };
+  assert.equal((await post('/api/auth/register', credentials)).status, 201);
+
+  async function login() {
+    const response = await post('/api/auth/login', credentials);
+    assert.equal(response.status, 200);
+    return (await response.json()).token;
+  }
+
+  const first = await login();
+  const second = await login();
+  assert.notEqual(first, second);
+  assert.equal((await getEvents(first)).status, 200);
+  assert.equal((await getEvents(second)).status, 200);
+
+  const logout = await fetch(baseUrl + '/api/auth/logout', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + first },
+  });
+
+  assert.equal(logout.status, 204);
+  assert.equal(await logout.text(), '');
+  assert.equal((await getEvents(first)).status, 401);
+  assert.equal((await getEvents(second)).status, 200);
+});
+
 test('D2: a signed-in user receives an empty array when there are no events', async () => {
   const token = await signInAs('empty-events@example.org');
   const response = await getEvents(token);
