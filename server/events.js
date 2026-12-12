@@ -50,9 +50,15 @@ export function createEventsRouter(pool) {
   });
 
   router.post('/:id/book', requireEventId, async (req, res) => {
-    const booking = await bookTickets(pool, req.params.id, req.user.id, req.body?.tickets);
-    res.status(201).json(booking);
-  });
+  const booking = await bookTickets(
+    pool,
+    req.params.id,
+    req.user.id,
+    req.body?.tickets,
+    { requestId: req.body?.requestId },
+  );
+  res.status(201).json(booking);
+});
 
   router.post('/:id/add-seats', requireAdmin, requireEventId, async (req, res) => {
     res.json(await addEventSeats(pool, req.params.id, req.body?.seats));

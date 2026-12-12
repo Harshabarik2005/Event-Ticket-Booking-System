@@ -47,6 +47,12 @@ export async function migrate(pool) {
     CREATE INDEX IF NOT EXISTS bookings_event_id_index ON bookings (event_id);
     CREATE INDEX IF NOT EXISTS bookings_user_history_index ON bookings (user_id, booked_at DESC, id DESC);
   `);
+  await pool.query(`
+  ALTER TABLE bookings ADD COLUMN IF NOT EXISTS request_id uuid;
+  CREATE UNIQUE INDEX IF NOT EXISTS bookings_request_unique
+    ON bookings (user_id, event_id, request_id)
+    WHERE request_id IS NOT NULL;
+`);
 }
 
 export async function inTransaction(pool, work) {

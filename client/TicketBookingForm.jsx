@@ -5,6 +5,7 @@ import { formatPrice } from './price.js';
 
 export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnavailable, onSessionExpired }) {
   const [pending, setPending] = useState(false);
+  const [requestId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState('');
   const started = useEventStarted(event.startsAt);
 
@@ -16,7 +17,7 @@ export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnava
     setPending(true);
     try {
       const receipt = await authorizedRequest(token, '/api/events/' + event.id + '/book', {
-        method: 'POST', body: { tickets },
+        method: 'POST', body: { tickets, requestId },
       });
       onConfirmed(receipt, event.name);
     } catch (error) {
@@ -25,7 +26,10 @@ export function TicketBookingForm({ event, token, onCancel, onConfirmed, onUnava
       } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
         onUnavailable(error.message);
       } else {
-        setError(error instanceof ApiError ? error.message : 'Could not confirm the booking. Refresh to check availability.');
+        setError(error instanceof ApiError
+          ? error.message
+          : 'Booking status is unknown. Check My Bookings before starting a new purchase.'
+        );
       }
     } finally {
       setPending(false);

@@ -2,6 +2,7 @@ import { inTransaction } from './database.js';
 import { ActionError } from './action-error.js';
 import { assertEventIsUpcoming, lockEventInventory } from './event-inventory.js';
 import { isSeatCount } from '../shared/seat-count.js';
+import { isUuid } from './ids.js';
 
 const totalPrice = '(total_price_minor * 0.01)::numeric(20, 2)::text AS "totalPrice"';
 
@@ -41,14 +42,28 @@ export async function cancelBooking(pool, bookingId, userId) {
   });
 }
 
-export async function bookTickets(pool, eventId, userId, tickets) {
+export async function bookTickets(pool, eventId, userId, tickets, {requestId} = {}) {
   if (!isSeatCount(tickets, 1)) {
     throw new ActionError(400, 'Tickets must be a whole number from 1 to 2,147,483,647.');
+  }
+
+  if (requestId !== undefined && (typeof requestId !== 'string' || !isUuid(requestId))) {
+  throw new ActionError(400, 'Booking request ID must be a UUID.');
   }
 
   return inTransaction(pool, async client => {
     const event = await lockEventInventory(client, eventId);
     if (!event) throw new ActionError(404, 'Event not found.');
+    if (requestId !== undefined) {
+      const prior = await client.query(`
+      SELECT 1
+      FROM bookings
+      WHERE user_id = $1 AND event_id = $2 AND request_id = $3
+      `, [userId, eventId, requestId]);
+      if (prior.rowCount > 0) {
+        throw new ActionError(409, 'This request already created a booking. Check My Bookings.');
+      }
+    }
     await assertEventIsUpcoming(client, eventId);
     if (event.seats_available === null || event.ticket_price_minor === null) {
       throw new ActionError(409, 'Ticket booking is unavailable for this event.');
@@ -60,11 +75,12 @@ export async function bookTickets(pool, eventId, userId, tickets) {
       [eventId, tickets],
     );
     const { rows: [booking] } = await client.query(`
-      INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO bookings (event_id, user_id, tickets, unit_price_minor, request_id)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING id, user_id AS "userId", event_id AS "eventId", tickets, status,
-        booked_at AS "bookedAt", ${totalPrice}
-    `, [eventId, userId, tickets, event.ticket_price_minor]);
+      booked_at AS "bookedAt", ${totalPrice}
+      `, [eventId, userId, tickets, event.ticket_price_minor, requestId ?? null]
+    );
     return { ...booking, seatsAvailable: inventory.seats_available };
   });
 }
