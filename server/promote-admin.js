@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { promoteAdmin } from './admin.js';
+import { issueAdminInvite } from './admin.js';
 import { migrate } from './database.js';
 
 const email = process.argv[2];
@@ -10,11 +10,13 @@ if (!email || !process.env.DATABASE_URL) {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await migrate(pool);
-    const admin = await promoteAdmin(pool, email);
-    if (admin) {
-      console.log('Admin access granted to ' + admin.email);
+    const invite = await issueAdminInvite(pool, email);
+    if (invite) {
+      console.log('Send this code privately to ' + invite.email + '. It expires in 15 minutes.');
+      console.log('The recipient should sign in at /#admin-invite on the ticket site.');
+      console.log(invite.code);
     } else {
-      console.error('No account has that email. Register the account first.');
+      console.error('A registered regular account is required for an invitation.');
       process.exitCode = 1;
     }
   } finally {

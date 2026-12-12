@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { once } from 'node:events';
 import { createApp } from '../server/app.js';
+import { issueAdminInvite } from '../server/admin.js';
 import { migrate } from '../server/database.js';
 import { createTestDatabase } from './support/database.js';
 
@@ -189,6 +190,13 @@ test('D2: a signed-in user receives an empty array when there are no events', as
   assert.deepEqual(await response.json(), []);
 });
 
+function redeemInvite(token, code) {
+  return fetch(baseUrl + '/api/auth/admin-invite', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
 test('A1: registration cannot grant admin access and promotion changes the stored role', async () => {
   const credentials = { email: 'first-admin@example.org', password: 'an admin test password' };
   const registered = await post('/api/auth/register', { ...credentials, role: 'admin' });
@@ -201,17 +209,16 @@ test('A1: registration cannot grant admin access and promotion changes the store
   assert.equal(regular.status, 200);
   assert.deepEqual(await regular.json(), { user: { ...user, role: 'user' } });
 
-  const { promoteAdmin } = await import('../server/admin.js');
-  assert.equal(await promoteAdmin(database.pool, 'missing@example.org'), null);
-  assert.deepEqual(await promoteAdmin(database.pool, ' FIRST-ADMIN@example.org '), { ...user, role: 'admin' });
+  assert.equal(await issueAdminInvite(database.pool, 'missing@example.org'), null);
+  const invite = await issueAdminInvite(database.pool, ' FIRST-ADMIN@example.org ');
+  assert.equal((await redeemInvite(token, invite.code)).status, 204);
   assert.deepEqual(await (await profile()).json(), { user: { ...user, role: 'admin' } });
 });
 
 async function signInAsAdmin(email) {
   const credentials = { email, password: 'an admin test password' };
   assert.equal((await post('/api/auth/register', credentials)).status, 201);
-  const { promoteAdmin } = await import('../server/admin.js');
-  await promoteAdmin(database.pool, email);
+  await database.pool.query("UPDATE users SET role = 'admin' WHERE email = $1", [email]);
   const response = await post('/api/auth/login', credentials);
   assert.equal(response.status, 200);
   return (await response.json()).token;
@@ -1067,22 +1074,17 @@ test('A2: promotion requires a current mailbox invitation and the matching signe
   const secondLogin = await post('/api/auth/login', { email: 'invite@example.org', password: 'known password' });
   const secondSession = (await secondLogin.json()).token;
   assert.equal((await getEvents(secondSession)).status, 200);
-  const { issueAdminInvite } = await import('../server/admin.js');
   const invite = await issueAdminInvite(database.pool, ' INVITE@example.org ');
-  const redeem = (token, code) => fetch(baseUrl + '/api/auth/admin-invite', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
-  });
-  assert.equal((await redeem(other, invite.code)).status, 403);
+  assert.equal((await redeemInvite(other, invite.code)).status, 403);
   const create = () => eventRequest('POST', '', owner, eventDetails('INVITED'));
   assert.equal((await create()).status, 403);
   await database.pool.query("UPDATE users SET admin_invite_expires_at = now() WHERE email = 'invite@example.org'");
-  assert.equal((await redeem(owner, invite.code)).status, 403);
+  assert.equal((await redeemInvite(owner, invite.code)).status, 403);
   const replacement = await issueAdminInvite(database.pool, 'invite@example.org');
-  assert.equal((await redeem(owner, invite.code)).status, 403);
-  const claims = await Promise.all([redeem(owner, replacement.code), redeem(owner, replacement.code)]);
+  assert.equal((await redeemInvite(owner, invite.code)).status, 403);
+  const claims = await Promise.all([redeemInvite(owner, replacement.code), redeemInvite(owner, replacement.code)]);
   assert.deepEqual(claims.map(response => response.status).sort(), [204, 403]);
-  assert.equal((await redeem(owner, replacement.code)).status, 403);
+  assert.equal((await redeemInvite(owner, replacement.code)).status, 403);
   assert.equal((await getEvents(secondSession)).status, 401);
   assert.equal((await create()).status, 201);
 });

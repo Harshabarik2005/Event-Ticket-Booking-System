@@ -8,7 +8,13 @@ Use Node.js 22.12 or later and a PostgreSQL 16+ database. Install packages with 
 
 Run `npm run dev:api` and `npm run dev:web` in separate terminals, then open the URL printed by Vite, usually `http://localhost:5173`. Vite sends requests under `/api` to Express on port 3001 by default. Set `API_PORT` in `.env` to change both sides of that connection.
 
-Register an account before granting it admin access. Run `npm run admin:promote -- admin@example.org` using the email of that account and the same `.env`. Reload the dashboard to see the event management controls.
+### Invite an administrator
+
+1. Register a regular account. In a trusted terminal using the same `.env`, run `npm run admin:promote -- admin@example.org` with that account's email.
+2. The command prints a single-use code. The operator must deliver it privately to the registered mailbox. For a local demo with your own account, copy it directly from the terminal. A new code replaces the previous one.
+3. Open [the invitation page](http://localhost:5173/#admin-invite) on the running site, sign in with the invited account, and enter the code within 15 minutes. For other ports, append `/#admin-invite` to the site URL. Successful redemption opens the admin dashboard and revokes the account's other sessions.
+
+### Use the dashboard
 
 To book, sign in, open an upcoming event, choose **Book**, and enter the ticket count. A confirmation shows the number of tickets and their total. Once an event has a booking, use the event editor for changes such as pricing or venue.
 

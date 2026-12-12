@@ -7,8 +7,10 @@ export async function migrate(pool) {
     )
   `);
   await pool.query(`
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'user'
-      CHECK (role IN ('user', 'admin'))
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      ADD COLUMN IF NOT EXISTS admin_invite_hash text,
+      ADD COLUMN IF NOT EXISTS admin_invite_expires_at timestamptz
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS auth_limits (

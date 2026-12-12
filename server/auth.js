@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { hashPassword, matchesPassword } from './passwords.js';
 import { issueSession, requireSession } from './sessions.js';
 import { limitRequests } from './auth-rate-limit.js';
+import { redeemAdminInvite } from './admin.js';
 
 const invalidCredentials = { error: 'Email or password is incorrect.' };
 
@@ -54,12 +55,14 @@ export function createAuthRouter(pool, { registerSource = 30, loginSource = 120,
     res.set('Cache-Control', 'no-store').json({ user: req.user });
   });
 
+  router.post('/admin-invite', requireSession(pool), async (req, res) => {
+    await redeemAdminInvite(pool, req.user.id, req.sessionDigest, req.body?.code);
+    res.set('Cache-Control', 'no-store').status(204).end();
+  });
+
   router.post('/logout', requireSession(pool), async (req, res) => {
-  await pool.query(
-    'DELETE FROM sessions WHERE token_hash = $1',
-    [req.sessionDigest],
-  );
-  res.set('Cache-Control', 'no-store').status(204).end();
-});
+    await pool.query('DELETE FROM sessions WHERE token_hash = $1', [req.sessionDigest]);
+    res.set('Cache-Control', 'no-store').status(204).end();
+  });
   return router;
 }

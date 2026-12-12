@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AccountAccess } from './AccountAccess.jsx';
+import { AdminInvitation } from './AdminInvitation.jsx';
 import { UpcomingEvents } from './UpcomingEvents.jsx';
 import { MyBookings } from './MyBookings.jsx';
 import { ApiError, authorizedRequest } from './api.js';
+
 const sessionKey = 'ticket-booking-session';
 
 function selectedPage() {
+  if (window.location.hash === '#admin-invite') return 'admin-invite';
   return window.location.hash === '#bookings' ? 'bookings' : 'events';
 }
 
@@ -94,6 +97,7 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-12 sm:py-20">
         {!token && <AccountAccess onSignIn={signIn} initialNotice={accountNotice} />}
+        {token && page === 'admin-invite' && <AdminInvitation token={token} onSessionExpired={sessionExpired} />}
         {token && page === 'events' && <UpcomingEvents token={token} onSessionExpired={sessionExpired} />}
         {token && page === 'bookings' && <MyBookings token={token} onSessionExpired={sessionExpired} />}
       </main>
