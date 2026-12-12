@@ -19,7 +19,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  await database.pool.query('TRUNCATE TABLE seat_additions, bookings, sessions, events, users');
+  await database.pool.query('TRUNCATE TABLE auth_limits, seat_additions, bookings, sessions, events, users');
 });
 
 after(async () => {
@@ -1044,6 +1044,9 @@ test('L4: login throttling combines equivalent email addresses', async () => {
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get('Retry-After')) > 0);
   assert.equal((await post('/api/auth/login', { email: 'bob@example.org', password: 'incorrect' })).status, 401);
+  await database.pool.query('UPDATE auth_limits SET expires_at = now()');
+  const retry = await post('/api/auth/login', { email: 'alice@example.org', password: 'incorrect' });
+  assert.equal(retry.status, 401);
 });
 
 test('R4: source limits cover registration and login across distinct accounts', async () => {

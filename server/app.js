@@ -4,10 +4,10 @@ import { createEventsRouter } from './events.js';
 import { createBookingsRouter } from './bookings-router.js';
 import { ActionError } from './action-error.js';
 
-export function createApp(pool) {
+export function createApp(pool, authLimits) {
   const app = express();
   app.use(express.json());
-  app.use('/api/auth', createAuthRouter(pool));
+  app.use('/api/auth', createAuthRouter(pool, authLimits));
   app.use('/api/events', createEventsRouter(pool));
   app.use('/api/bookings', createBookingsRouter(pool));
   app.use((error, req, res, next) => {

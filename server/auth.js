@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { hashPassword, matchesPassword } from './passwords.js';
 import { issueSession, requireSession } from './sessions.js';
+import { limitRequests } from './auth-rate-limit.js';
 
 const invalidCredentials = { error: 'Email or password is incorrect.' };
 
@@ -8,9 +9,14 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-export function createAuthRouter(pool) {
+export function createAuthRouter(pool, { registerSource = 30, loginSource = 120, loginAccount = 10 } = {}) {
   const router = Router();
-  router.post('/register', async (req, res) => {
+  const source = req => req.ip;
+  const registrationLimit = limitRequests(pool, 'register', registerSource, source);
+  const loginLimit = limitRequests(pool, 'login', loginSource, source);
+  const accountLimit = limitRequests(pool, 'account', loginAccount, req => normalizeEmail(req.body?.email));
+
+  router.post('/register', registrationLimit, async (req, res) => {
     const email = normalizeEmail(req.body?.email);
     const password = req.body?.password;
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -29,7 +35,7 @@ export function createAuthRouter(pool) {
     res.status(201).json({ user });
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', loginLimit, accountLimit, async (req, res) => {
     const email = normalizeEmail(req.body?.email);
     const password = req.body?.password;
     if (!email || typeof password !== 'string' || password.length > 128) {

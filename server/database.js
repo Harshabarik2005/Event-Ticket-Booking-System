@@ -11,6 +11,14 @@ export async function migrate(pool) {
       CHECK (role IN ('user', 'admin'))
   `);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS auth_limits (
+      key text PRIMARY KEY,
+      attempts integer NOT NULL,
+      expires_at timestamptz NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS auth_limits_expiry ON auth_limits (expires_at);
+  `);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash text PRIMARY KEY,
       user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,

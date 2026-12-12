@@ -36,7 +36,8 @@ export default async function startBrowserServer(config) {
     await pool.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)',
       [browserAdmin.email, await hashPassword(browserAdmin.password)]);
     await promoteAdmin(pool, browserAdmin.email);
-    api = createApp(pool).listen(0, '127.0.0.1');
+    // Browser scenarios share one fixture administrator across the entire suite.
+    api = createApp(pool, { loginAccount: 120 }).listen(0, '127.0.0.1');
     await once(api, 'listening');
     const url = new URL(config.projects[0].use.baseURL);
     web = await createServer({
