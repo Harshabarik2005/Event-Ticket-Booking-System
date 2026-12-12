@@ -586,6 +586,39 @@ test('T7a: repricing retains the confirmed price and admins cannot delete a book
   assert.equal(stored.total_price_minor, '59150');
 });
 
+test('T9: a buyer must confirm again when the displayed ticket price changes', async () => {
+  const admin = await signInAsAdmin('quote-admin@example.org');
+  const buyer = await signInAs('quote-buyer@example.org');
+  const event = await publish(admin, eventDetails('PRICE-CHANGE', {
+    ticketPrice: 100,
+    seatsAvailable: 3,
+  }));
+
+  const catalog = await (await getEvents(buyer)).json();
+  const displayed = catalog.find(item => item.id === event.id);
+  assert.equal(displayed.ticketPrice, 100);
+
+  const edit = await eventRequest('PUT', '/' + event.id, admin, {
+    ...event, ticketPrice: 120,
+  });
+  assert.equal(edit.status, 200);
+
+  const stale = await book(buyer, event.id, {
+    tickets: 2, expectedTicketPrice: displayed.ticketPrice,
+  });
+  assert.equal(stale.status, 409);
+  assert.match((await stale.json()).error, /price changed/i);
+  assert.equal(await readInventory(event.id), 3);
+  assert.equal((await readBookings(event.id)).length, 0);
+
+  const confirmed = await book(buyer, event.id, {
+    tickets: 2, expectedTicketPrice: 120,
+  });
+  assert.equal(confirmed.status, 201);
+  assert.equal((await confirmed.json()).totalPrice, '240.00');
+  assert.equal(await readInventory(event.id), 1);
+});
+
 test('T7b: an admin edit waiting on a concurrent reservation cannot overwrite its inventory', async () => {
   const admin = await signInAsAdmin('inventory-editor@example.org');
   const email = 'inventory-buyer@example.org';
