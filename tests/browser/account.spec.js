@@ -53,6 +53,42 @@ test('U3: an unavailable events request gives recovery guidance instead of an em
   await expect(page.getByText('No upcoming events yet.')).toHaveCount(0);
 });
 
+test('Sign out offers a retry when the server cannot confirm logout', async ({ page }) => {
+  const email = 'browser-logout@example.org';
+  const password = 'browser logout password';
+  const registered = await page.request.post('/api/auth/register', {
+    data: { email, password },
+  });
+  expect(registered.status()).toBe(201);
+
+  await page.goto('/');
+  await fillCredentials(page, email, password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await expect(signOut).toBeVisible();
+  await page.route('**/api/auth/logout', route =>
+    route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } }),
+    { times: 1 },
+  );
+
+  await signOut.click();
+  await expect(page.getByRole('alert')).toContainText('Could not confirm sign-out');
+  await expect(signOut).toBeEnabled();
+
+  const [logout] = await Promise.all([
+    page.waitForResponse(response =>
+      response.url().endsWith('/api/auth/logout') &&
+      response.request().method() === 'POST'
+    ),
+    signOut.click(),
+  ]);
+  expect(logout.status()).toBe(204);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
 test('U3: an invalidated session returns the visitor to sign-in and clears the token', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => sessionStorage.setItem('ticket-booking-session', 'a'.repeat(43)));

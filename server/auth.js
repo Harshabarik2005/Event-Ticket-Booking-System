@@ -47,5 +47,13 @@ export function createAuthRouter(pool) {
   router.get('/me', requireSession(pool), (req, res) => {
     res.set('Cache-Control', 'no-store').json({ user: req.user });
   });
+
+  router.post('/logout', requireSession(pool), async (req, res) => {
+  await pool.query(
+    'DELETE FROM sessions WHERE token_hash = $1',
+    [req.sessionDigest],
+  );
+  res.set('Cache-Control', 'no-store').status(204).end();
+});
   return router;
 }

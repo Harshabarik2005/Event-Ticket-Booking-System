@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AccountAccess } from './AccountAccess.jsx';
 import { UpcomingEvents } from './UpcomingEvents.jsx';
 import { MyBookings } from './MyBookings.jsx';
-
+import { ApiError, authorizedRequest } from './api.js';
 const sessionKey = 'ticket-booking-session';
 
 function selectedPage() {
@@ -12,6 +12,8 @@ function selectedPage() {
 export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(sessionKey));
   const [accountNotice, setAccountNotice] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const [page, setPage] = useState(selectedPage);
 
   useEffect(() => {
@@ -23,6 +25,7 @@ export default function App() {
   function signIn(token) {
     sessionStorage.setItem(sessionKey, token);
     setAccountNotice('');
+    setSignOutError('');
     setToken(token);
   }
 
@@ -36,16 +39,46 @@ export default function App() {
     clearSession('Your session ended. Sign in again.');
   }, [clearSession]);
 
+  async function signOut() {
+  if (signingOut) return;
+  setSigningOut(true);
+  setSignOutError('');
+
+  try {
+    await authorizedRequest(token, '/api/auth/logout', { method: 'POST' });
+    clearSession();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      clearSession();
+    } else {
+      setSignOutError('Could not confirm sign-out. Try signing out again.');
+    }
+  } finally {
+    setSigningOut(false);
+  }
+}
+
   return (
     <div className="min-h-dvh">
       <header className="border-b border-stone-200">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <span className="text-lg font-bold tracking-tight text-emerald-950">Event tickets</span>
           {token && (
-            <button type="button" className="font-semibold text-emerald-800 underline underline-offset-4"
-              onClick={() => clearSession()}>Sign out</button>
+            <button
+              type="button"
+              className="font-semibold text-emerald-800 underline underline-offset-4 disabled:opacity-60"
+              onClick={signOut}
+              disabled={signingOut}
+            >
+            {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
           )}
         </div>
+        {token && signOutError && (
+          <p role="alert" className="mx-auto max-w-6xl px-6 pb-2 text-red-800">
+          {signOutError}
+          </p>
+        )}
         {token && (
           <nav aria-label="Ticket dashboard" className="mx-auto flex max-w-6xl gap-6 px-6">
             <a href="#events" aria-current={page === 'events' ? 'page' : undefined}
