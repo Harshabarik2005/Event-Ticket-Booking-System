@@ -282,6 +282,31 @@ test('E4: admin edits preserve the event ID and reject invalid or conflicting ch
   assert.deepEqual(catalog.find(event => event.id === original.id), updated);
 });
 
+test('E4: a stale venue edit cannot undo an admin seat addition', async () => {
+  const editor = await signInAsAdmin('stale-editor@example.org');
+  const manager = await signInAsAdmin('seat-manager@example.org');
+  const original = await publish(editor, eventDetails('STALE-EDIT', {
+    seatsAvailable: 10,
+  }));
+
+  const addition = await addSeats(manager, original.id, { seats: 5 });
+  assert.equal(addition.status, 200);
+  assert.equal(await readInventory(original.id), 15);
+
+  const edit = await eventRequest('PUT', '/' + original.id, editor, {
+    ...original,
+    venue: 'Studio B',
+    expectedSeatsAvailable: original.seatsAvailable,
+  });
+
+  assert.equal(edit.status, 409);
+  assert.equal(await readInventory(original.id), 15);
+
+  const catalog = await (await getEvents(editor)).json();
+  const saved = catalog.find(event => event.id === original.id);
+  assert.equal(saved.venue, original.venue);
+});
+
 test('E5: only admins can delete an event and missing event IDs return 404', async () => {
   const token = await signInAsAdmin('delete-admin@example.org');
   const visitor = await signInAs('delete-visitor@example.org');
