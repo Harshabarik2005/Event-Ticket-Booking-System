@@ -39,6 +39,27 @@ test('Add seats reopens a sold-out card and a regular buyer can reserve the new 
   await expect(card).toContainText('Sold out');
 });
 
+test('Retrying a lost add-seats response leaves one increment', async ({ page }) => {
+  const event = await publishViaApi(page, 'RETRY-SEATS', 'Matinee', { seatsAvailable: 10 });
+  await signIn(page, browserAdmin);
+  const card = page.getByRole('article', { name: event.name });
+  await card.getByRole('button', { name: 'Add seats' }).click();
+  const form = page.getByRole('region', { name: 'Add seats for Matinee' });
+  await form.getByLabel('Seats to add').fill('5');
+  await page.route('**/add-seats', async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.abort();
+  }, { times: 1 });
+  const submit = form.getByRole('button', { name: 'Add seats', exact: true });
+  await submit.click();
+  await expect(form.getByRole('alert')).toContainText('Could not confirm');
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('already added');
+  await page.reload();
+  await expect(card).toContainText('15 seats');
+});
+
 test('The add-seats form shows a capacity conflict and accepts a corrected quantity', async ({ page }) => {
   const max = 2147483647;
   const event = await publishViaApi(page, 'RESTOCK-UI-LIMIT', 'Capacity showcase', { seatsAvailable: max - 1 });

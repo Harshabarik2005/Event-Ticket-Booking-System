@@ -69,6 +69,24 @@ test('U2 edit: admins can edit an event and recover from a duplicate code', asyn
   await expect(page.getByRole('article', { name: 'Late Night Jazz' })).toHaveCount(0);
 });
 
+test('An older editor cannot overwrite a price saved in another tab', async ({ page }) => {
+  const event = await publishViaApi(page, 'BROWSER-STALE', 'Open Air Theatre');
+  await signIn(page, browserAdmin);
+  const card = page.getByRole('article', { name: event.name });
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Venue', { exact: true }).fill('East Hall');
+  const token = await apiToken(page.request, browserAdmin);
+  const edit = await page.request.put('/api/events/' + event.id, {
+    headers: { Authorization: 'Bearer ' + token }, data: { ...event, ticketPrice: 250 },
+  });
+  expect(edit.status()).toBe(200);
+  await page.getByRole('button', { name: 'Save event' }).click();
+  await expect(page.getByRole('alert')).toContainText('details changed');
+  await page.reload();
+  await expect(card).toContainText('₹250.00');
+  await expect(card).toContainText(event.venue);
+});
+
 test('U2 delete: confirmation controls whether an event is removed', async ({ page }) => {
   await publishViaApi(page, 'BROWSER-DELETE', 'Closing Show');
   await signIn(page, browserAdmin);
