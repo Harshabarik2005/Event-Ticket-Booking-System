@@ -13,7 +13,7 @@ let baseUrl;
 before(async () => {
   database = await createTestDatabase();
   await migrate(database.pool);
-  server = createApp(database.pool).listen(0, '127.0.0.1');
+  server = createApp(database.pool, { loginAccount: 3, loginSource: 10, registerSource: 8 }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = 'http://127.0.0.1:' + server.address().port;
 });
@@ -1008,4 +1008,73 @@ test('S6: simultaneous additions keep both increments when they fit and reject a
   ]);
   assert.deepEqual(capped.map(response => response.status).sort(), [200, 409]);
   assert.equal(await readInventory(limited.id), max);
+});
+
+test('E7: a stale edit preserves an intervening price change', async () => {
+  const admin = await signInAsAdmin('edition@example.org');
+  const event = await publish(admin, eventDetails('REVISION'));
+  const path = '/' + event.id;
+  const first = await eventRequest('PUT', path, admin, { ...event, ticketPrice: 120 });
+  assert.equal(first.status, 200);
+  const second = await eventRequest('PUT', path, admin, { ...event, venue: 'Old edit' });
+  assert.equal(second.status, 409);
+  const [saved] = await (await getEvents(admin)).json();
+  assert.equal(saved.ticketPrice, 120);
+  assert.equal(saved.venue, event.venue);
+});
+
+test('S7: overlapping retries add seats once and a fresh request can add more', async () => {
+  const admin = await signInAsAdmin('restock-retry@example.org');
+  const event = await publish(admin, eventDetails('STOCK-ID', { seatsAvailable: 0 }));
+  const body = { seats: 3, requestId: 'e9c23211-1f5a-49df-8675-5450d8f8689b' };
+  const add = () => addSeats(admin, event.id, body);
+  const responses = await contendForEvent(event.id, [add, add]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  assert.equal(await readInventory(event.id), 3);
+  const fresh = await addSeats(admin, event.id, { ...body, requestId: '94d1351a-52b8-4e65-83e7-d25a36db02cc' });
+  assert.equal(fresh.status, 200);
+  assert.equal(await readInventory(event.id), 6);
+});
+
+test('L4: login throttling combines equivalent email addresses', async () => {
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await post('/api/auth/login', { email: 'Alice@example.org', password: 'incorrect' })).status, 401);
+  }
+  const blocked = await post('/api/auth/login', { email: ' ALICE@example.org ', password: 'incorrect' });
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get('Retry-After')) > 0);
+  assert.equal((await post('/api/auth/login', { email: 'bob@example.org', password: 'incorrect' })).status, 401);
+});
+
+test('R4: source limits cover registration and login across distinct accounts', async () => {
+  for (const route of ['register', 'login']) {
+    const limit = route === 'register' ? 8 : 10;
+    for (let i = 0; i < limit; i++) {
+      const response = await post('/api/auth/' + route, { email: 'person' + i + '@example.org' });
+      assert.equal(response.status, route === 'register' ? 400 : 401);
+    }
+    const blocked = await post('/api/auth/' + route, { email: 'another@example.org' });
+    assert.equal(blocked.status, 429);
+  }
+});
+
+test('A2: promotion requires a current mailbox invitation and the matching signed-in account', async () => {
+  const owner = await signInAs('invite@example.org');
+  const other = await signInAs('other@example.org');
+  const { issueAdminInvite } = await import('../server/admin.js');
+  const invite = await issueAdminInvite(database.pool, ' INVITE@example.org ');
+  const redeem = (token, code) => fetch(baseUrl + '/api/auth/admin-invite', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  assert.equal((await redeem(other, invite.code)).status, 403);
+  const create = () => eventRequest('POST', '', owner, eventDetails('INVITED'));
+  assert.equal((await create()).status, 403);
+  await database.pool.query("UPDATE users SET admin_invite_expires_at = now() WHERE email = 'invite@example.org'");
+  assert.equal((await redeem(owner, invite.code)).status, 403);
+  const replacement = await issueAdminInvite(database.pool, 'invite@example.org');
+  assert.equal((await redeem(owner, invite.code)).status, 403);
+  assert.equal((await redeem(owner, replacement.code)).status, 204);
+  assert.equal((await redeem(owner, replacement.code)).status, 403);
+  assert.equal((await create()).status, 201);
 });

@@ -23,3 +23,5 @@ An administrator can add seats to an upcoming event. If the event is sold out, a
 ## Inventory
 
 The operation uses the same PostgreSQL event row lock as booking and cancellation. The capacity check includes confirmed reservations so those seats can still be restored if their owners cancel. Admins use the dedicated Add seats action on an upcoming event card.
+
+The form sends a UUID requestId per submission attempt. A retry by the same admin for the same event returns 409 after the first successful increment. A new intent uses a fresh ID. A rejected increment leaves its ID available for correction.

@@ -6,7 +6,7 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 
 | ID | Given and when | Then |
 | --- | --- | --- |
-| A1 | A visitor registers with an admin role in the request | They still receive a regular account. The signed-in account endpoint reports the role stored in PostgreSQL. A trusted operator can promote an existing account by email. |
+| A1 | A visitor registers with an admin role in the request | They still receive a regular account. The signed-in account endpoint reports the role stored in PostgreSQL. A trusted operator can invite an existing account. Promotion requires a signed-in account and the single-use code delivered to its registered mailbox. |
 | E1 | An admin publishes an event with valid details | Return 201 and the saved event, including its ID. Signed-in users can see it in the upcoming list if its start is in the future. |
 | E2 | An admin sends incomplete details, an invalid timestamp, a negative or over-precise price, or a non-integer seat count | Return 400 with a field-specific message and preserve stored events. |
 | E3 | An admin publishes an event with a code already in use, including a case or whitespace variation | Return 409 with a clear message. Two concurrent requests for an unused code yield one success and one conflict. |
@@ -20,6 +20,8 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 | U1 | A signed-in user browses, applies a filter, or clears the filters | Show the matching details. Distinguish an empty catalog, no matches, and a failed request. Clearing filters restores the upcoming list. |
 | U2 | An admin opens the dashboard and publishes, edits, or deletes an event | Show admin controls, report the result, and refresh the list. Ask for confirmation before deleting. Invalid or duplicate details keep the form open with the error. Regular users see browse and filter controls. |
 | U3 | Account permissions fail to load while the catalog is available | Keep browsing available, explain the failure, and let the user retry permissions. An expired session returns the user to sign-in. |
+
+A full edit includes the details revision returned by the catalog. Reject a stale revision with 409 and retain the newer details. Booking and seat operations do not change the details revision.
 
 ## HTTP contract
 
@@ -35,4 +37,4 @@ An administrator can publish, edit, and delete events. Signed-in users can brows
 - Event start instants must include a timezone. The API returns them in UTC. The editor accepts the operator's local date and time. Its browse date filters use UTC calendar days.
 - Ticket prices are in INR, with up to two decimal places, from zero to 9,999,999.99. PostgreSQL stores the price in paise. Available seats are whole numbers from zero to 2,147,483,647. Zero permits sold-out events.
 - Admin edit and delete controls appear on upcoming event cards. The API can edit or delete a stored event by ID. Booking records and their deletion constraints arrive in the booking milestone.
-- Registration never grants admin access. Run `npm run admin:promote -- <email>` from a trusted shell with the application's database configuration.
+- Registration never grants admin access. The operator runs `npm run admin:promote -- <email>` and delivers the resulting invitation to that mailbox. The recipient signs in at `/#admin-invite` to redeem the code within 15 minutes.

@@ -33,3 +33,5 @@ Registration creates a regular user. The email identifies the account. The datab
 ## Test approach
 
 Use JavaScript HTTP integration tests against a real PostgreSQL schema for credential persistence, session checks and event queries. Drive the React forms and dashboard through a browser. Record a failing behavior before implementing it, run earlier examples again after each change, and refactor with the suite green.
+
+Registration and login have per-source request budgets. Login also has a budget per normalized account. A request above a budget returns 429 with Retry-After before password hashing. Admin invitations bind a one-time, expiring code to the signed-in account and require delivery to its registered email.
